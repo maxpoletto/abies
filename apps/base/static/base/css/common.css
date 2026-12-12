@@ -822,6 +822,17 @@ input:focus, select:focus, textarea:focus {
   white-space: nowrap;
   padding-inline: 8px;
 }
+/* Keep selection controls visible while wide tables scroll underneath them. */
+.table-scroll-selectable .col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+}
+.table-scroll-selectable .sortable-table-header.col-actions { z-index: 11; }
+.table-scroll-selectable .sortable-table-row .col-actions { background: #fff; }
+.table-scroll-selectable .sortable-table-row:nth-child(even) .col-actions { background: #fafafa; }
+.table-scroll-selectable .sortable-table-row:hover .col-actions { background: var(--st-hover-bg); }
+
 /* Header buttons and row controls share geometry, including on mobile. */
 .col-actions .action-icon,
 .table-delete-choice {
@@ -848,7 +859,8 @@ input:focus, select:focus, textarea:focus {
 .table-delete-bar[hidden] { display: none; }
 .table-selection-count ~ .btn { min-width: 7rem; }
 .table-scroll-selectable .sortable-table-row.is-delete-selected,
-.table-scroll-selectable .sortable-table-row.is-delete-selected:hover {
+.table-scroll-selectable .sortable-table-row.is-delete-selected:hover,
+.table-scroll-selectable .sortable-table-row.is-delete-selected .col-actions {
   background: #dbeee4;
 }
 .delete-selection-records { max-height: 40vh; overflow: auto; padding-left: 1.5rem; }

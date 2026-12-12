@@ -163,7 +163,10 @@ It is disabled when no rows match. Shift-clicking a row checkbox selects the
 inclusive range from the last clicked checkbox in sorted, filtered order,
 including intermediate pages. Shift-clicking a checked box deselects the range.
 Sorting and filter changes reset the range anchor; pagination preserves it.
-Header and row controls have the same geometry on desktop and mobile. Selection
+Header and row controls have the same geometry on desktop and mobile. The
+selection column stays at the right edge of the table's scroll viewport. Its
+header remains above scrolled rows, and opaque cell backgrounds retain zebra,
+hover and selected-row colors. Selection
 controls occupy the existing pagination/action row, which can wrap on narrow
 screens; they do not insert a separate block above the table.
 

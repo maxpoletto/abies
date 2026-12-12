@@ -12,3 +12,5 @@ body.table-layout-fixture { padding: 20px; }
   justify-content: flex-end;
   margin-bottom: 8px;
 }
+
+.fixture-scroll-limited { max-height: 240px; }

@@ -193,6 +193,41 @@ async function run() {
   const firstRow = () => host.querySelector('.sortable-table-row');
   const rowBoxes = () => [...host.querySelectorAll('.table-delete-checkbox')];
   const headingHeight = rect(heading).height;
+  const scroller = host.querySelector('.sortable-table-wrapper');
+  scroller.classList.add('fixture-scroll-limited');
+  for (const fraction of [0, .5, 1]) {
+    scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * fraction;
+    scroller.scrollTop = empty ? 0 : 60;
+    await paint();
+    const box = rect(all), frame = rect(scroller);
+    check(box.left >= frame.left && box.right <= frame.right,
+      'Select-all stays inside the horizontal scroll viewport');
+    const hit = document.elementFromPoint(centerX(all), box.top + box.height / 2);
+    check(hit === all, 'The sticky header checkbox remains the topmost click target');
+    if (!empty) {
+      const visibleRow = [...host.querySelectorAll('.sortable-table-row')].find(row => {
+        const bounds = rect(row);
+        return bounds.top >= box.bottom && bounds.bottom < frame.bottom;
+      });
+      const checkbox = visibleRow.querySelector('.table-delete-checkbox');
+      const bounds = rect(checkbox), cell = checkbox.closest('td');
+      check(bounds.left >= frame.left && bounds.right <= frame.right,
+        'Row checkboxes stay inside the horizontal scroll viewport');
+      check(document.elementFromPoint(centerX(checkbox), bounds.top + bounds.height / 2) === checkbox,
+        'The sticky row checkbox receives clicks above scrolled data');
+      check(getComputedStyle(cell).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        'Sticky selection cells have an opaque background');
+      checkbox.click();
+      check(table.getSelectedRows().length === 1, 'A visible sticky checkbox selects exactly its row');
+      await Promise.all(visibleRow.getAnimations().map(animation => animation.finished));
+      check(getComputedStyle(cell).backgroundColor === getComputedStyle(visibleRow).backgroundColor,
+        'Sticky cells retain selected-row highlighting');
+      host.querySelector('.table-selection-clear').click();
+    }
+  }
+  scroller.classList.remove('fixture-scroll-limited');
+  scroller.scrollLeft = scroller.scrollTop = 0;
+  await paint();
   check(Boolean(all), 'Selection is available without entering a mode');
   check(!host.querySelector('.action-edit,.action-delete'), 'Operational rows contain checkboxes instead of actions');
   check(all.disabled === empty, 'Empty tables disable select-all');
