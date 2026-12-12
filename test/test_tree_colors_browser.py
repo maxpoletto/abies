@@ -28,7 +28,7 @@ def test_tree_colors(live_server, client, writer_user, reader_user, parcels, spe
     beech = Species.objects.create(common_name='Faggio', latin_name='Fagus sylvatica')
     Species.objects.create(common_name='Specie ritirata', active=False)
     plan = HarvestPlan.objects.create(name='Colors', year_start=2026, year_end=2027)
-    item = HarvestPlanItem.objects.create(harvest_plan=plan, parcel=parcel, year_planned=2026, state=1)
+    item = HarvestPlanItem.objects.create(harvest_plan=plan, region=parcel.region, year_planned=2026, state=1)
     for number, tree_species, group in [(1, species[0], 'A'), (2, beech, 'B'), (3, species[0], ''), (4, beech, 'C')]:
         TreeMark.objects.create(harvest_plan_item=item, parcel=parcel,
             tree=Tree.objects.create(species=tree_species), number=number, group=group,
@@ -52,6 +52,7 @@ def test_tree_colors(live_server, client, writer_user, reader_user, parcels, spe
         env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
              'TEST_ITEM': str(item.pk), 'TEST_PLAN': str(plan.pk), 'TEST_FREE': str(free.pk),
              'TEST_STRUCTURED': str(structured.pk), 'TEST_READER': str(int(reader)),
+             'TEST_REGION': str(parcel.region_id), 'TEST_PARCEL': str(parcel.pk),
              'TEST_SESSION': client.cookies['sessionid'].value},
         capture_output=True, text=True, timeout=150)
     assert result.returncode == 0, result.stdout + result.stderr

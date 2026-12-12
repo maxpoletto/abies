@@ -31,6 +31,7 @@ def test_region_history_uses_harvest_dates_and_filters_exceptional_cuts(
     response = client.get(url)
     assert response.status_code == 200
     assert 'no-store' in response.headers['Cache-Control']
+    assert response.json()['region_id'] == parcel.region_id
     rows = response.json()['rows']
     assert [(row['month'], row['worksite_id'], row['volume_m3']) for row in rows] == [
         ('2019-06', None, 10), ('2024-12', worksite.id, 20), ('2025-01', worksite.id, 10),

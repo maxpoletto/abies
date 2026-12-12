@@ -360,7 +360,7 @@ globalThis.window = {
 const S = await import(staticModule('base/js/strings.js'));
 const PrelieviCharts = await import(staticModule('prelievi/js/charts.js'));
 const PrelieviCalendar = await import(staticModule('prelievi/js/calendar.js'));
-const { STATIC_COLS, boscoUrlForHarvestRow } = await import(staticModule('base/js/prelievi-columns.js'));
+const { STATIC_COLS } = await import(staticModule('base/js/prelievi-columns.js'));
 const speciesDigest = {
   columns: [ROW_ID, S.COL_NAME],
   rows: [[1, 'Abete'], [2, 'Abete Rosso'], [3, 'Castagno']],
@@ -608,10 +608,6 @@ function totalValue(column) {
     .find(cell => cell.dataset.column === column)?.textContent;
 }
 
-eq(boscoUrlForHarvestRow(digest.rows[1], digest.columns), '/bosco?c=10&v=1&pa=102',
-   'boscoUrlForHarvestRow builds a parcel overlay URL from stable ids');
-eq(boscoUrlForHarvestRow(digest.rows[1], [ROW_ID, S.COL_DATE]), null,
-   'boscoUrlForHarvestRow returns null without stable ids');
 
 const currentYear = new Date().getFullYear();
 const expectedEndYear = Math.max(2022, currentYear);

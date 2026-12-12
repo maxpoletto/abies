@@ -32,6 +32,7 @@ import { cloneTemplate } from '../../base/js/templates.js';
 import { recordIsCoppice } from '../../base/js/coppice.js';
 import { downloadBlob, downloadFromURL } from '../../base/js/csv-export.js';
 import { speciesNamesFromDigest } from '../../base/js/charts.js';
+import { withParcelLinks } from '../../base/js/parcel-links.js';
 import { withTreeColorColumns } from '../../base/js/tree-colors.js';
 import { MarkGroupSummary } from './mark-groups.js';
 import { basalAreaM2 } from '../../base/js/dendrometry.js';
@@ -466,7 +467,7 @@ function buildItemColumnDefs(columns, hiddenCols) {
     if (hidden.has(name)) { defs[name] = { label: name, hidden: true }; continue; }
     defs[name] = ITEM_COL_DEFS[name] || { label: name };
   }
-  return defs;
+  return withParcelLinks(defs,columns,{regionColumn:FIELD_REGION_ID});
 }
 
 export function harvestItemVolumeTotals(columns, rows) {

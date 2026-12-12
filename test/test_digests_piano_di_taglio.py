@@ -35,7 +35,7 @@ from apps.base.models import (
 )
 from apps.prelievi.models import Harvest
 from config import strings as S
-from config.constants import COLUMNS, COL_COPPICE, ROWS, ROW_ID, VERSION
+from config.constants import COLUMNS, COL_COPPICE, COL_PARCEL_ID, COL_REGION_ID, ROWS, ROW_ID, VERSION
 
 
 # ---------------------------------------------------------------------------
@@ -313,8 +313,9 @@ class TestGenerateMarkTreesForItem:
                   S.COL_V_M3, S.COL_MASS_Q, S.COL_LAT, S.COL_LON,
                   S.COL_ACC_M, S.COL_OPERATOR):
             assert c in cols
-        assert cols[-4:] == [
+        assert cols[-6:] == [
             S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_OPERATOR,
+            COL_REGION_ID, COL_PARCEL_ID,
         ]
         acc_idx = cols.index(S.COL_ACC_M)
         assert [row[acc_idx] for row in data[ROWS]] == [4, None, None]

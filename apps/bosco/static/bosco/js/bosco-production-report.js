@@ -1,12 +1,13 @@
-import { ROW_ID } from '../../base/js/constants.js';
+import { COL_PARCEL_ID, COL_REGION_ID, FIELD_REGION_ID, ROW_ID } from '../../base/js/constants.js';
 import { fmtArea, fmtDecimal2, fmtInt, fmtVolume } from '../../base/js/format.js';
 import * as S from '../../base/js/strings.js';
+import { withParcelLinks } from '../../base/js/parcel-links.js';
 import { TableWrapper } from '../../base/js/table.js';
 import { regionalProductionYears, regionalYield } from './bosco-production.js';
 
 const COLUMNS = [
   ROW_ID, S.BOSCO_YIELD_HARVEST_YEARS, S.COL_PARCEL, S.COL_GOVERNANCE, S.COL_VOLUME_M3,
-  S.BOSCO_YIELD_AREA, S.BOSCO_YIELD_AREA_SOURCE,
+  S.BOSCO_YIELD_AREA, S.BOSCO_YIELD_AREA_SOURCE, COL_REGION_ID, COL_PARCEL_ID,
 ];
 const COLUMN_DEFS = {
   [S.BOSCO_YIELD_HARVEST_YEARS]: {
@@ -89,6 +90,7 @@ export function wireProductionReport(root, onFilterChange) {
         row.parcel, row.coppice ? S.TYPE_COPPICE : S.TYPE_HIGHFOREST, row.volumeM3, row.areaHa,
         row.areaSource === 'intervention' ? S.BOSCO_YIELD_INTERVENTION
           : row.areaSource === 'parcel' ? S.BOSCO_YIELD_CADASTRAL : S.BOSCO_YIELD_AREA_UNKNOWN,
+        data[FIELD_REGION_ID], row.parcelId,
       ]);
       breakdown.hidden = !detailRows.length;
       renderBreakdown();
@@ -101,7 +103,7 @@ export function wireProductionReport(root, onFilterChange) {
     const digest = { columns: COLUMNS, rows: detailRows };
     if (table) table.setData(digest);
     else if (detailRows.length) table = new TableWrapper({
-      container: tableHost, digest, columnDefs: COLUMN_DEFS, rowsPerPage: 15,
+      container: tableHost, digest, columnDefs: withParcelLinks(COLUMN_DEFS,COLUMNS), rowsPerPage: 15,
       toolbar: { search: false }, labels: S.TABLE_LABELS, csvFormat: S.TABLE_CSV_FORMAT,
       csvFilename: S.CSV_BOSCO_YIELD,
     });

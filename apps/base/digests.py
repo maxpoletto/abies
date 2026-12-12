@@ -1148,7 +1148,7 @@ SAMPLED_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_SAMPLE_AREA,
                         S.COL_COPPICE_STD, S.COL_D_CM, S.COL_H_M, S.COL_L10_MM,
                         S.COL_PRESSLER, S.COL_V_M3, S.COL_MASS_Q,
                         S.COL_PRESERVED, S.COL_LAT, S.COL_LON, S.COL_ACC_M,
-                        S.COL_H_MEASURED]
+                        S.COL_H_MEASURED, COL_REGION_ID, COL_PARCEL_ID]
 
 
 def build_tree_sample_record(ts) -> list:
@@ -1182,7 +1182,7 @@ def build_tree_sample_record(ts) -> list:
         float(ts.volume_m3) if ts.volume_m3 is not None else None,
         float(ts.mass_q) if ts.mass_q is not None else None,
         ts.preserved_number is not None,
-        lat, lon, ts.acc_m, ts.h_measured,
+        lat, lon, ts.acc_m, ts.h_measured, parcel.region_id, parcel.pk,
     ]
 
 
@@ -1249,7 +1249,7 @@ HARVEST_PLAN_ITEM_COLUMNS = [
     S.COL_REGION, S.COL_PARCEL, S.COL_PARCEL_AREA_HA,
     S.COL_TYPE, COL_COPPICE, S.COL_STATE, S.COL_NOTE,
     S.COL_VOLUME_PLANNED, S.COL_VOLUME_MARKED, S.COL_VOLUME_ACTUAL,
-    S.COL_INTERVENTION_AREA_HA, S.COL_PERIOD_Y, S.COL_EXTRA_NOTE, FIELD_REGION_ID,
+    S.COL_INTERVENTION_AREA_HA, S.COL_PERIOD_Y, S.COL_EXTRA_NOTE, FIELD_REGION_ID, COL_PARCEL_ID,
 ]
 
 
@@ -1322,7 +1322,7 @@ def build_harvest_plan_item_record(item, region_area_by_id: dict | None = None) 
         float(item.volume_actual_m3),
         float(item.intervention_area_ha) if item.intervention_area_ha is not None else '',
         _hpi_turno(item),
-        item.note, item.region_id or item.parcel.region_id,
+        item.note, item.region_id or item.parcel.region_id, item.parcel_id,
     ]
 
 
@@ -1402,7 +1402,7 @@ def generate_hypso_params() -> None:
 MARK_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_GROUP,
                      S.COL_SPECIES, S.COL_D_CM, S.COL_H_M, S.COL_H_MEASURED,
                      S.COL_V_M3, S.COL_MASS_Q,
-                     S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_OPERATOR]
+                     S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_OPERATOR, COL_REGION_ID, COL_PARCEL_ID]
 
 
 def build_tree_mark_record(tm) -> list:
@@ -1416,7 +1416,7 @@ def build_tree_mark_record(tm) -> list:
         tm.d_cm, float_or_none(tm.h_m), tm.h_measured,
         float(tm.volume_m3) if tm.volume_m3 is not None else None,
         float(tm.mass_q) if tm.mass_q is not None else None,
-        tm.lat, tm.lon, tm.acc_m, tm.operator,
+        tm.lat, tm.lon, tm.acc_m, tm.operator, tm.parcel.region_id, tm.parcel_id,
     ]
 
 

@@ -139,6 +139,34 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.locator('[data-action="close-item"]').waitFor();
     await backToCalendar();
     assert.equal(await checked(),0);
+    // Stable parcel links use the same presentation and target in every table.
+    const expectedParcel = `/bosco?c=${process.env.TEST_REGION}&v=1&pa=${process.env.TEST_PARCEL}`;
+    const planLink = rows.first().locator('.parcel-link');
+    assert.equal(await planLink.getAttribute('href'),expectedParcel);
+    assert.equal(await planLink.evaluate(a=>getComputedStyle(a).textDecorationLine),'underline');
+    await planLink.hover();
+    assert.equal(await planLink.evaluate(a=>getComputedStyle(a).textDecorationLine),'underline');
+    await rows.first().locator('.table-delete-checkbox').check();
+    assert.equal(await planLink.getAttribute('aria-disabled'),'true');
+    await planLink.dispatchEvent('click');
+    assert.equal(new URL(page.url()).pathname,'/piano-di-taglio');
+    await calendar.locator('.table-selection-clear').click();
+    await planLink.click();
+    await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
+      && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
+    await page.locator('[data-target="detail-overlay"]').waitFor();
+    assert.equal(await modal.count(),0);
+    await page.goto(`${url}/bosco?c=${process.env.TEST_REGION}&v=2&vo=p`);
+    const production = page.locator('[data-detail-section="p"]');
+    const breakdown = production.locator('[data-target="production-breakdown"]');
+    await breakdown.locator('summary').click();
+    const reportLink = breakdown.locator('.parcel-link').first();
+    assert.equal(await reportLink.getAttribute('href'),expectedParcel);
+    assert.equal(await breakdown.locator('[data-column="Region id"],[data-column="Parcel id"]').count(),0);
+    await reportLink.click();
+    await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
+      && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
+    await page.locator('[data-target="detail-overlay"]').waitFor();
     assert.deepEqual(errors,[]);
     console.log('Operational row actions, checkbox selection, freshness and navigation passed');
   } finally { await browser.close(); }

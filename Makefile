@@ -223,6 +223,7 @@ test-js:
 	node apps/mannesi/static/squadre/js/squadre.test.mjs
 	node apps/prelievi/static/prelievi/js/prelievi.test.mjs
 	node apps/base/static/base/js/prelievi-columns.test.mjs
+	node apps/base/static/base/js/parcel-links.test.mjs
 	node apps/base/static/base/js/map-palette.test.mjs
 	node apps/base/static/base/js/map-common.test.mjs
 	node apps/base/static/base/js/terrain-catalog.test.mjs

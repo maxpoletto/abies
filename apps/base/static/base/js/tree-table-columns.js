@@ -1,6 +1,7 @@
 import { COL_COPPICE, ROW_ID, VERSION } from './constants.js';
 import { fmtAccuracyM, fmtBool, fmtCoord, fmtDecimal1, fmtDecimal2, fmtDecimal3, fmtInt } from './format.js';
 import * as S from './strings.js';
+import { withParcelLinks } from './parcel-links.js';
 
 const labels = S.SAMPLED_TREE_COLUMN_LABELS;
 const date = { label: S.LABEL_DATE, type: 'date', width: '90px' };
@@ -53,8 +54,8 @@ const marked = {
 };
 
 export function buildMarkTreeColumnDefs(columns, showParcel) {
-  return Object.fromEntries(columns.filter(name => name !== ROW_ID).map(name => [name, {
+  return withParcelLinks(Object.fromEntries(columns.filter(name => name !== ROW_ID).map(name => [name, {
     label: name,
     ...(name === S.COL_PARCEL && !showParcel ? { hidden: true } : marked[name]),
-  }]));
+  }])),columns);
 }

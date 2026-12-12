@@ -39,9 +39,22 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
       group: row.querySelector('[data-column="Gruppo"] .tree-color-text')?.textContent,
       groupColor: row.querySelector('[data-column="Gruppo"] .tree-color-dot')?.style.getPropertyValue('--tree-color'),
     })));
+    const parcelUrl = `/bosco?c=${process.env.TEST_REGION}&v=1&pa=${process.env.TEST_PARCEL}`;
+    async function checkParcelLinks(table) {
+      const rows = table.locator('.sortable-table-row');
+      assert.equal(await table.locator('.parcel-link').count(),await rows.count());
+      assert.equal(await table.locator('[data-column="Region id"],[data-column="Parcel id"]').count(),0);
+      assert.equal(await rows.first().locator('.parcel-link').getAttribute('href'),parcelUrl);
+      await rows.first().locator('.table-delete-checkbox').check();
+      assert.equal(await rows.first().locator('.parcel-link').getAttribute('aria-disabled'),'true');
+      await rows.first().locator('.parcel-link').dispatchEvent('click');
+      assert.notEqual(new URL(page.url()).pathname,'/bosco');
+      await table.locator('.table-selection-clear').click();
+    }
     await page.goto(`${url}/piano-di-taglio?p=${process.env.TEST_PLAN}&i=${process.env.TEST_ITEM}`);
     let table = page.locator('.tree-measurement-table');
     await table.locator('.tree-color-dot').first().waitFor();
+    await checkParcelLinks(table);
     let map = page.locator('.tree-detail-map');
     await map.locator('.tree-map-color-caption').waitFor();
     await assertFlatMetricScale(map);
@@ -159,6 +172,12 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
     for (const row of sampleColors) assert.equal(row.speciesColor, species.get(row.species));
     assert.deepEqual((await state()).markers.map(marker => marker.color), sampleColors.map(row => row.speciesColor));
     assert.equal(await map.locator('.tree-map-color-toggle').count(), 0, 'Surveys have no group coloring');
+    await checkParcelLinks(table);
+    await table.locator('.parcel-link').first().click();
+    await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
+      && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
+    await page.locator('[data-target="detail-overlay"]').waitFor();
+    assert.equal(await page.locator('#modal-container form').count(),0);
     await page.goto(`${url}/campionamenti?s=${process.env.TEST_STRUCTURED}`);
     table = page.locator('.tree-measurement-table');
     await table.locator('.tree-color-dot').first().waitFor();
@@ -167,6 +186,12 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
     assert.equal(await page.locator('.tree-detail-map').count(), 0, 'Structured surveys retain area maps');
     assert.equal(await page.locator('.tree-map-color-toggle').count(), 0);
     for (const row of await colors(table)) assert.equal(row.speciesColor, species.get(row.species));
+    await checkParcelLinks(table);
+    await table.locator('.parcel-link').first().click();
+    await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
+      && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
+    await page.locator('[data-target="detail-overlay"]').waitFor();
+    assert.equal(await page.locator('#modal-container form').count(),0);
     assert.deepEqual(errors, []);
   } finally {await browser.close();}
 })().catch(error => {console.error(error); process.exitCode = 1;});

@@ -6,10 +6,11 @@
  * diverged.  Run: node prelievi-columns.test.mjs  (also via `make test-js`).
  */
 import {
-  CLASS_BOSCO_LINK, boscoUrlForHarvestRow, buildPrelieviColumnDefs, formatHarvestColumnTotal,
+  buildPrelieviColumnDefs, formatHarvestColumnTotal,
   harvestColumnTotals, harvestTotalColumns,
 } from './prelievi-columns.js';
 import * as S from './strings.js';
+import { parcelUrl } from './parcel-links.js';
 import { COL_PARCEL_ID, COL_REGION_ID, VERSION } from './constants.js';
 import { Element, installDOM } from '../../../../../test/js-dom.mjs';
 
@@ -52,8 +53,8 @@ eq(tr.formatter(0), '', 'tractor: zero is blank');
 eq(tr.width, '100px', 'tractor column width (wider for manufacturer+model)');
 eq(tr.searchFormatter, undefined, 'tractor: no extra search token');
 
-// The Bosco link affordance is semantic, not tied to the localized label.
-eq(defs[S.COL_PARCEL].className, CLASS_BOSCO_LINK, 'parcel column has Bosco link class');
+// Parcel renderers use shared navigation without changing display metadata.
+eq(typeof defs[S.COL_PARCEL].renderCell, 'function', 'parcel column has a link renderer');
 
 // Static quantity column keeps its own one-decimal format.
 eq(defs[S.COL_QUINTALS].formatter(1234), '1234,0', 'quintals one decimal');
@@ -96,9 +97,9 @@ for (const ids of [[null,44], [12,0], [12,-1], [12,1.5], ['bad',44]]) {
   linkDefs[S.COL_PARCEL].renderCell(plain, row[3], row);
   eq(plain.querySelector('a'), null, 'invalid stable IDs do not create a link');
   eq(plain.textContent, 'X', 'unlinked parcel names remain readable');
-  eq(boscoUrlForHarvestRow(row,linkColumns), null, 'invalid URL rejected');
+  eq(parcelUrl(ids[0],ids[1]), null, 'invalid URL rejected');
 }
-eq(boscoUrlForHarvestRow(linkRow,[]), null, 'missing ID columns rejected');
+eq(parcelUrl(undefined,undefined), null, 'missing ID columns rejected');
 
 console.log(`${pass} passed, ${failures.length} failed`);
 for (const f of failures) console.error('  FAIL ' + f);

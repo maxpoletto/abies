@@ -11,9 +11,7 @@ import { fmtInt, fmtDecimal1, fmtDecimal1BlankZero, fmtDecimal2 }
 import * as S from './strings.js';
 import { COL_PARCEL_ID, COL_REGION_ID, ROW_ID, VERSION } from './constants.js';
 import { columnSearchTerm } from './table.js';
-import { navigate } from './router.js';
-
-export const CLASS_BOSCO_LINK = 'col-link-bosco';
+import { withParcelLinks } from './parcel-links.js';
 
 /** Column definitions for the fixed digest columns. */
 export const STATIC_COLS = {
@@ -21,7 +19,7 @@ export const STATIC_COLS = {
   [COL_PARCEL_ID]:   { label: COL_PARCEL_ID, hidden: true },
   [S.COL_DATE]:        { label: S.COL_DATE, type: 'date', width: '90px' },
   [S.COL_REGION]:    { label: S.COL_REGION, width: '80px' },
-  [S.COL_PARCEL]:      { label: S.COL_PARCEL, type: 'natural', searchMatch: 'exact', width: '70px', className: CLASS_BOSCO_LINK },
+  [S.COL_PARCEL]:      { label: S.COL_PARCEL, type: 'natural', searchMatch: 'exact', width: '70px' },
   [S.COL_CREW]:        { label: S.COL_CREW, width: '108px' },
   [S.COL_TYPE]:        { label: S.COL_TYPE, width: '120px' },
   [S.COL_VDP]:         { label: S.COL_VDP, type: 'number', width: '55px', formatter: fmtInt },
@@ -84,22 +82,7 @@ export function buildPrelieviColumnDefs(columns, speciesNames = []) {
       continue;
     }
     if (STATIC_COLS[name]) {
-      defs[name] = name === S.COL_PARCEL ? {
-        ...STATIC_COLS[name],
-        renderCell: (cell, value, row) => {
-          const url = boscoUrlForHarvestRow(row, columns);
-          if (!url) { cell.textContent = value ?? ''; return; }
-          const link = document.createElement('a');
-          link.href = url;
-          link.textContent = value;
-          link.addEventListener('click', event => {
-            if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            navigate(url);
-          });
-          cell.appendChild(link);
-        },
-      } : STATIC_COLS[name];
+      defs[name] = STATIC_COLS[name];
       continue;
     }
     // Dynamic quintal column.  Prefer the species digest when available;
@@ -116,15 +99,5 @@ export function buildPrelieviColumnDefs(columns, speciesNames = []) {
         : (value) => Number(value) > 0 ? name : '',
     };
   }
-  return defs;
-}
-
-/** Stable parcel IDs keep Bosco links independent of display names. */
-export function boscoUrlForHarvestRow(row, columns) {
-  if (!row || !columns) return null;
-  const regionId = Number(row[columns.indexOf(COL_REGION_ID)]);
-  const parcelId = Number(row[columns.indexOf(COL_PARCEL_ID)]);
-  if (!Number.isInteger(regionId) || regionId <= 0 || !Number.isInteger(parcelId) || parcelId <= 0) return null;
-  const params = new URLSearchParams({c: regionId, v: '1', pa: parcelId});
-  return `/bosco?${params}`;
+  return withParcelLinks(defs, columns);
 }

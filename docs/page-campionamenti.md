@@ -693,14 +693,15 @@ caches are evicted.
 
 Columns: `row_id`, `version`, `Sample area`, `Data campione`,
 `Compresa`, `Particella`, `N. area`, `N. albero`, `Specie`, `Tipo`,
-`Coppice`, `Pollone`, `Matricina`, `D (cm)`, `h (m)`, `L10 (mm)`, `V (m³)`,
-`m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`, `h misurata`. The final height flag
-is hidden in the table and supplies the bulk form's measured-height count.
-Structured rows derive parcel/area
-display from the sample area, with row coordinates falling back to area
-coordinates.
-Unstructured rows derive parcel display and coordinates from the `TreeSample`
-row, with `Sample area` null and `N. area` blank. Sort: by `Compresa`,
+`Coppice`, `Pollone`, `Matricina`, `D (cm)`, `h (m)`, `L10 (mm)`, `Pressler`, `V (m³)`,
+`m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`, `h misurata`, `Region id`, `Parcel id`.
+The height flag is hidden in the table and supplies the bulk form's
+measured-height count. The final two hidden IDs link parcel names to Bosco
+without relying on the uniqueness of names across regions.
+Parcel names and IDs come from the `TreeSample` row. Structured rows derive
+their sample-area display from the sample area, with row coordinates falling
+back to area coordinates. Unstructured rows use their own coordinates, with
+`Sample area` null and `N. area` blank. Sort: by `Compresa`,
 `Particella`, `N. area`, `N. albero`, `Pollone`.
 
 Top-level `diameter_class_mode` metadata tells the shared

@@ -699,7 +699,8 @@ mode-switch.
   page-prelievi.md.
 - **`/api/bosco/historical-production/<region-id>/`** — live snapshot for
   the compresa's *Produzione storica*, loaded when that section opens and
-  revalidated by ETag while visible. `rows` contains ordinary parcel-linked
+  revalidated by ETag while visible. Top-level `region_id` identifies the
+  compresa for parcel links in the report. `rows` contains ordinary parcel-linked
   prelievi grouped by `month` (YYYY-MM), `parcel_id`, and `worksite_id`.
   Each row carries the parcel name and governo, cadastral and intervention
   areas, and the summed `mass_q` and `volume_m3` for that month. The browser

@@ -25,6 +25,7 @@ import {
   FIELD_SAMPLE_GRID_ID, FIELD_SPECIES, FIELD_SURVEY_ID,
   MESSAGE, ROW_ID, STATUS, STATUS_CONFLICT, VERSION,
 } from '../../base/js/constants.js';
+import { withParcelLinks } from '../../base/js/parcel-links.js';
 import { parcelIdentity, sortFeaturesByArea } from '../../base/js/geo.js';
 import { fileToBase64, postBlob, postJSON } from '../../base/js/api.js';
 import {
@@ -834,7 +835,7 @@ function buildColumnDefs(columns) {
   for (const c of columns) {
     defs[c] = TREES_COLS[c] || { label: c, width: '90px' };
   }
-  return withTreeColorColumns(defs, columns, speciesNames);
+  return withTreeColorColumns(withParcelLinks(defs,columns), columns, speciesNames);
 }
 
 function toggleSection(s, open) {

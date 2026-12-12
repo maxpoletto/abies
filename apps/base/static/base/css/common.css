@@ -815,6 +815,13 @@ input:focus, select:focus, textarea:focus {
   font-size: 0.9rem;
 }
 
+/* Underlines distinguish parcel navigation from the surrounding row action. */
+.parcel-link { color: inherit; text-decoration: underline; }
+.parcel-link:hover, .parcel-link:focus {
+  color: var(--color-bosco-green);
+  text-decoration: underline;
+}
+
 .table-scroll-editable-rows .sortable-table-row { cursor: pointer; }
 .table-scroll-selectable .sortable-table-row a[aria-disabled="true"] {
   color: inherit;

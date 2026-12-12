@@ -31,7 +31,7 @@ def region_production_view(request, region_id):
         .annotate(monthly_mass=Sum('mass_q'), monthly_volume=Sum('volume_m3'))
         .order_by('month', 'parcel_id', 'harvest_plan_item_id')
     )
-    response = JsonResponse({'rows': [{
+    response = JsonResponse({'region_id': region_id, 'rows': [{
         'month': row['month'].isoformat()[:7],
         'parcel_id': row['parcel_id'],
         'parcel': row['parcel__name'],

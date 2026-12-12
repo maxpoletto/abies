@@ -802,7 +802,9 @@ Columns: `row_id`, `version`, `Piano`, `Anno previsto`, `Anno effettivo`,
 `Compresa`, `Particella`, `Superficie totale (ha)`, `Tipo`, `Coppice`,
 `Stato`, `Note`, `Volume previsto (m³)`, `Volume martellato (m³)`,
 `Volume effettivo (m³)`, `Superficie intervento (ha)`, `Turno (a)`,
-`Altre note`.
+`Altre note`, `region_id`, `Parcel id`. The final two IDs are hidden and
+supply the parcel's Bosco link; `region_id` also selects regional height
+equations. Region-wide interventions have a null `Parcel id` and no parcel link.
 Sorted by `Anno previsto`, then natural-order on `Compresa` +
 `Particella`.
 
@@ -836,10 +838,12 @@ chart uses the same convention that produced server exports. Setting/species
 responses evict existing `mark_trees_*` client entries, and the next modal open
 regenerates them on demand.
 
-Columns: `row_id`, `version`, `Data`, `Particella`, `Numero`, `Specie`, `D (cm)`,
+Columns: `row_id`, `version`, `Data`, `Particella`, `Numero`, `Gruppo`, `Specie`, `D (cm)`,
 `h (m)`, `h misurata`, `V (m³)`, `m (q)`, `Lat`, `Lon`, `Acc. (m)`,
-`Operatore`. Height and accuracy are nullable and are displayed as `-` when
-missing from the HTML table. Their CSV fields are empty rather than containing
+`Operatore`, `Region id`, `Parcel id`. The final two hidden IDs identify each
+marked tree's parcel and supply its Bosco link. Height and accuracy are
+nullable and are displayed as `-` when missing from the HTML table.
+Their CSV fields are empty rather than containing
 that display placeholder.
 
 `Particella` carries `tree_mark.parcel.name`. The client displays it in the

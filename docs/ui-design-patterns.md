@@ -83,6 +83,14 @@ prefix of that label, case-insensitively. Hidden columns are excluded. Quote
 labels containing spaces. Generated filters use the target table's display
 labels. The wrapper supplies these policies centrally.
 
+Operational parcel columns link to the parcel's Bosco detail using stable
+region and parcel IDs. `parcel-links.js` shares the renderer across harvests,
+interventions, marked trees, surveys and the historical-production breakdown.
+Links keep the surrounding text color and remain underlined; hover
+and keyboard focus turn them green. Sorting, search and CSV export
+retain the plain parcel name. Links are disabled during batch selection along
+with other row actions. Missing parcel identities remain plain text.
+
 Interactive data cells use a column's `renderCell` callback to create DOM
 controls rather than embedding markup in formatters. `TableWrapper` forwards
 the callback to sortable-table while retaining a plain value/formatter for
