@@ -539,12 +539,14 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 18px 28px;
+  padding: 8px 18px 28px;
 }
 
 .bosco-detail-section {
   margin-bottom: 20px;
 }
+
+.bosco-detail-section:first-child > .collapsible-header { margin-top: 0; }
 
 .bosco-detail-section .collapsible-body.open {
   padding: 12px 0 16px;
