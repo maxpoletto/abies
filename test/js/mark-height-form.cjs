@@ -16,8 +16,9 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     const form = page.locator('#pdt-mark-form');
     const height = form.locator('#tf-h-m');
     const diameter = form.locator('#tf-d-cm');
+    const measured = form.getByRole('checkbox',{name:'Alt. misurata',exact:true});
     const notice = form.locator('[data-role="height-equation-status"]');
-    const open = async () => {
+    const open = async (expectedMeasured = false) => {
       await table.locator('.sortable-table-row').first().click();
       await form.waitFor();
       assert.equal(await form.locator('label[for="tf-d-cm"]').innerText(), 'Diam (cm)');
@@ -28,7 +29,15 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
         display: getComputedStyle(form.querySelector('[data-role="height-equation-status"]')).display,
       }));
       assert.equal(state.height, '32,00', `Opening must preserve captured height: ${JSON.stringify(state)}`);
-      assert.equal(await form.locator('#tf-h-measured').inputValue(), '0');
+      assert.equal(await measured.isChecked(), expectedMeasured);
+      const layout = await form.evaluate(form => {
+        const height = form.querySelector('#tf-h-m').getBoundingClientRect();
+        const check = form.querySelector('#tf-h-measured').getBoundingClientRect();
+        return {gap:check.left-height.right, offset:Math.abs((check.top+check.bottom-height.top-height.bottom)/2),
+          fits:check.right <= form.getBoundingClientRect().right};
+      });
+      assert.ok(layout.gap >= 8 && layout.offset < 1 && layout.fits,
+        `Measured-height checkbox sits beside the input: ${JSON.stringify(layout)}`);
       assert.equal(await notice.isVisible(), false);
     };
     await open();
@@ -54,7 +63,13 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       `The hint spans the form width: ${JSON.stringify(layout)}`);
     assert.equal(layout.overflow, false, 'The hint fits without horizontal scrolling');
     if (Number(process.env.TEST_WIDTH) >= 768) assert.equal(layout.lines, 1, 'The desktop hint fits on one line');
+    await height.fill('35');
+    assert.equal(await measured.isChecked(),true,'Manual height entry marks it as measured');
     await form.locator('#tf-species').selectOption(process.env.TEST_FIR);
+    assert.equal(await height.inputValue(), '35','Changing species preserves a measured height');
+    await measured.uncheck();
+    assert.equal(await height.inputValue(),'35','Unchecking does not discard captured height');
+    await diameter.fill('30');
     assert.equal(await height.inputValue(), '31,94');
     assert.equal(await notice.isVisible(), false, 'Returning to an available equation hides the hint');
     await form.getByRole('button', {name: 'Annulla', exact: true}).click();
@@ -63,6 +78,14 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await form.getByRole('button', {name: 'Salva', exact: true}).click();
     await form.waitFor({state: 'hidden'});
     await table.locator('.sortable-table-row').first().getByText('Corrected', {exact: true}).waitFor();
+    await open();
+    await measured.check();
+    await form.getByRole('button',{name:'Salva',exact:true}).click();
+    await form.waitFor({state:'hidden'});
+    await open(true);
+    await measured.uncheck();
+    await form.getByRole('button',{name:'Salva',exact:true}).click();
+    await form.waitFor({state:'hidden'});
     await table.getByRole('button', {name: '+ Nuovo albero', exact: true}).click();
     await form.waitFor();
     await diameter.fill('30');

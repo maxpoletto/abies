@@ -104,24 +104,14 @@ coppice block.
       </div>
     </div>
 
-    {% include "base/_tree_fields.html" %}
-
-    <div class="form-row narrow">
-      <div class="form-group">
-        <label>
-          <input type="hidden" name="h_measured" value="">
-          <input type="checkbox" name="h_measured" value="true"
-                 {% if ts.h_measured %}checked{% endif %}>
-          {{ S.COL_H_MEASURED }}
-        </label>
-      </div>
-    </div>
+    {% include "base/_tree_fields.html" with h_measured=ts.h_measured %}
 
     <div class="tree-coppice-block" hidden>
       <p class="form-help">
         Inserire un pollone per riga.  V e m non si calcolano per alberi
         cedui.
       </p>
+      <div class="form-group" data-role="coppice-height-measured"></div>
       <div class="coppice-shoots">
         <div class="coppice-shoot-row"
              data-shoot="{% if ts %}{{ ts.shoot }}{% else %}1{% endif %}">

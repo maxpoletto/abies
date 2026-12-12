@@ -8,11 +8,10 @@ Two modes:
 
 The shared measurement fields (species, D/h, V/m preview, lat/lon) are
 in base/_tree_fields.html.  This template adds the mark-specific header
-(Compresa/Particella), Date/Operator row, and h_measured hidden field.
+(Compresa/Particella) and Date/Operator row.
 
-h(m) is auto-computed from the hypsometric regression when available;
-the h_measured flag is set implicitly if the user edits h manually
-(handled in JS, not a visible checkbox).
+Height is estimated from the hypsometric equation when available. The shared
+measured-height checkbox protects an entered height from automatic estimates.
 {% endcomment %}
 <div class="form-card">
   <form id="pdt-mark-form">
@@ -23,7 +22,6 @@ the h_measured flag is set implicitly if the user edits h manually
     <input type="hidden" name="row_id" value="{{ tm.id|default_if_none:'' }}">
     <input type="hidden" name="version" value="{{ tm.version|default:0 }}">
     <input type="hidden" name="harvest_plan_item_id" value="{{ item.id }}">
-    <input type="hidden" name="h_measured" id="tf-h-measured" value="{% if tm.h_measured %}1{% else %}0{% endif %}">
 
     <div class="form-readonly-flat">
       <div>
@@ -75,7 +73,7 @@ the h_measured flag is set implicitly if the user edits h manually
       </div>
     </div>
 
-    {% include "base/_tree_fields.html" %}
+    {% include "base/_tree_fields.html" with h_measured=tm.h_measured %}
 
     <div class="form-actions">
       <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>

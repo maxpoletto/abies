@@ -6,6 +6,7 @@ Expected context variables:
   species       — queryset of active Species (ordered by sort_order)
   selected_species_id — id of the pre-selected species (or None)
   d_cm, h_m     — current values ('' for new)
+  h_measured   — whether the stored height was measured
   lat, lon      — current values ('' for new)
   show_l10      — if true, show L10 (mm) field (campionamenti only)
   l10_mm        — current L10 value
@@ -93,10 +94,18 @@ Expected context variables:
       <input type="number" id="tf-d-cm" name="d_cm" min="1" step="1"
              value="{{ d_cm }}">
     </div>
-    <div class="form-group">
+    <div class="form-group tree-height-group">
       <label for="tf-h-m">{{ S.LABEL_H_M }}</label>
-      <input type="text" inputmode="decimal" id="tf-h-m" name="h_m"
-             value="{{ h_m|floatformat:2 }}">
+      <div class="tree-height-controls">
+        <input type="text" inputmode="decimal" id="tf-h-m" name="h_m"
+               value="{{ h_m|floatformat:2 }}">
+        <label class="tree-height-measured" for="tf-h-measured" data-role="height-measured">
+          <input type="hidden" name="h_measured" value="">
+          <input type="checkbox" name="h_measured" id="tf-h-measured" value="true"
+                 {% if h_measured %}checked{% endif %}>
+          {{ S.LABEL_H_MEASURED }}
+        </label>
+      </div>
     </div>
     {% if show_l10 %}
       <div class="form-group">

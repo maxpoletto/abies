@@ -590,7 +590,8 @@ Title: Nuovo albero martellato. Similar to "nuovo albero campione"
 Compresa / Particella prepopulated from the plan item. Fields:
 date, numero (defaults to the intervention's max+1 across all operators),
 operator, specie (pulldown),
-Diam (cm), Alt (m), lat/lng.
+Diam (cm), Alt (m), **Alt. misurata**, lat/lng. The measured-height checkbox
+sits beside the height input and restores the stored flag when editing.
 
 This is the Abies manual-entry default. Ipso's field defaults and counter scopes
 are defined in its [tree-number contract](ipso-abies.md#tree-number-contract).
@@ -611,14 +612,17 @@ unavailable-volume message rather than a zero estimate.
 **h auto-population:** `h = a × ln(D) + b` from the single active hypsometric
 parameter set, keyed by (region ID, species ID) — served by the `hypso_params`
 digest, not a per-plan table (see [`hypsometry.md`](hypsometry.md)). Field
-stays editable; operator overrides set `h_measured = true`. If the active set
+stays editable; typing a height checks **Alt. misurata** (`h_measured=true`).
+While checked, diameter and species edits preserve that height. Unchecking
+keeps the captured value and allows later edits to request a new estimate.
+If the active set
 has no entry for the (region, species) pair — or no set is active — the
 operator must enter a positive height manually before saving. The server also
 requires height for manual, CSV and Ipso mark imports.
 Opening an existing mark preserves its captured height, including an estimated
 height; initial autofill only fills a blank field. Editing D recalculates an
 unmeasured height using the current equation, while a measured height is retained.
-Changing to a species without a height equation clears an obsolete automatic
+Changing to a species without a height equation clears an obsolete unmeasured
 height and displays a hint. Diameter edits retain a manually measured height.
 The hint uses the full form width below the measurement row, wrapping only
 when the available screen width requires it.

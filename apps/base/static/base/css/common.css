@@ -410,6 +410,20 @@ input:focus, select:focus, textarea:focus {
 .form-row.narrow > .form-group,
 .form-row > .form-group.narrow { flex: 0 0 120px; }
 
+/* Height and its measured flag share one compact control group. */
+.tree-fustaia-fields > .form-row { flex-wrap: wrap; }
+.form-row.narrow > .tree-height-group { flex: 0 0 auto; }
+.tree-height-controls { display: flex; align-items: center; gap: 12px; }
+.tree-height-controls > input { width: 120px; }
+.form-group .tree-height-measured {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+.tree-height-measured input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
+
 /* "Usa GPS" lat/lng button — appended by JS as a flex child of the
  * .form-row that holds the Lat / Lon inputs.  Sized to the 120px
  * short-field width so it visually matches the other cells in a

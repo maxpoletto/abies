@@ -787,7 +787,7 @@ CSV_COL_MODEL         = 'Modello'     # Tractor.model
 # CSV_COL_YEAR ('Anno') already defined above — reused for Tractor.year.
 
 # --- Ipso / tree-mark CSV column headers (tree-mark import extension).
-CSV_COL_H_MEASURED = 'H_measured'       # 1 if operator typed h, 0 if auto-h
+CSV_COL_H_MEASURED = 'H_measured'       # 1 if height was measured, 0 otherwise
 CSV_COL_ACC_M      = 'Acc_m'            # GPS accuracy in metres
 CSV_COL_OPERATOR   = 'Operatore'        # operator name
 
@@ -874,6 +874,7 @@ COL_D_CM            = 'D (cm)'           # paired with CSV_COL_D_CM
 COL_H_M             = 'h (m)'            # paired with CSV_COL_H_M
 LABEL_D_CM          = 'Diam (cm)'
 LABEL_H_M           = 'Alt (m)'
+LABEL_H_MEASURED    = 'Alt. misurata'
 COL_L10_MM          = 'L10 (mm)'         # paired with CSV_COL_L10_MM
 COL_PRESSLER        = 'Pressler'         # paired with CSV_COL_PRESSLER
 COL_V_M3            = 'V (m³)'           # short form (sampled-trees digest)

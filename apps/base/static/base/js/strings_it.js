@@ -705,7 +705,6 @@ export const IMPORT_MARKS_TITLE   = 'Importa martellata da CSV';
 export const LABEL_D_CM           = TREE_MEASUREMENT_LABELS.diameter;
 export const LABEL_H_M            = TREE_MEASUREMENT_LABELS.height;
 export const LABEL_OPERATOR       = 'Operatore';
-export const LABEL_H_MEASURED     = 'h misurata';
 export const ERR_D_CM_REQUIRED    = 'D obbligatorio.';
 export const ERR_H_M_REQUIRED     = 'h obbligatoria.';
 export const ERR_SPECIES_REQUIRED = 'Specie obbligatoria.';

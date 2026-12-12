@@ -1865,14 +1865,21 @@ function wireCoppiceToggle(form) {
   const ceduo = form.querySelector('#tf-ceduo');
   const fustaiaBlock = form.querySelector('.tree-fustaia-fields');
   const coppiceBlock = form.querySelector('.tree-coppice-block');
+  const measured = form.querySelector('[data-role="height-measured"]');
+  const highForestHeight = form.querySelector('.tree-height-controls');
+  const coppiceHeight = form.querySelector('[data-role="coppice-height-measured"]');
   if (!ceduo || !fustaiaBlock || !coppiceBlock) return;
 
   function apply() {
     const isCoppice = ceduo.checked;
+    if (measured && highForestHeight && coppiceHeight) {
+      (isCoppice ? coppiceHeight : highForestHeight).appendChild(measured);
+    }
     fustaiaBlock.hidden = isCoppice;
     coppiceBlock.hidden = !isCoppice;
     for (const el of fustaiaBlock.querySelectorAll('input')) {
-      el.disabled = isCoppice;
+      // Pressler remains stored for coppice rows even though its input is hidden.
+      el.disabled = isCoppice && el.name !== FIELD_PRESSLER_COEFF;
     }
     for (const el of coppiceBlock.querySelectorAll('input')) {
       el.disabled = !isCoppice;

@@ -15,7 +15,7 @@ turn feeds the Tabacchi equations to estimate harvest volume and mass.
 
 The estimated `h` is captured at write time: later parameter changes do not
 automatically recompute existing rows. Selected marks can be explicitly
-recalculated through **Modifica selezionati (N)**; measured heights are protected.
+recalculated through **Modifica**; measured heights are protected.
 See [Piano di taglio](page-piano-di-taglio.md). The downstream configured
 volume/mass calculation has two implementations: JS (`volume.js`, interactive forms) and Python
 (`equations.py` using the numeric core in `tabacchi.py`, all server entry paths).
@@ -245,8 +245,11 @@ does not perform a separate post-commit invalidation.
   or per-plan `tree_height_regressions` data.
 - The "Nuovo albero martellato" form auto-populates `h = a·ln(D) + b` from the
   single active parameter set (keyed by region ID + species ID). The field stays
-  editable; an override sets `h_measured = true`; a
-  missing (region, species) entry clears an obsolete automatic height and shows
+  editable. **Alt. misurata**, beside the height input, reflects `h_measured`.
+  Typing a height checks it. While checked, diameter and species changes retain
+  that height. Unchecking preserves the captured value and permits later edits
+  to request a new estimate. Opening an existing value never recalculates it.
+  A missing (region, species) entry clears an obsolete automatic height and shows
   that automatic height is unavailable. Measured heights remain editable. A
   missing volume equation is reported explicitly even before height is entered.
   A mark can be saved without height; Abies stores null height, volume and mass, retaining the diameter

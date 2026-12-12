@@ -13,7 +13,7 @@ export function heightEquationFor(digest, regionId, speciesId) {
 }
 
 export function wireHeightAutofill({ diameter, height, species, measured, notice }, digest, regionId) {
-  let edited = measured?.value === '1';
+  let edited = !!measured?.checked;
   let automatic = false;
   function update() {
     if (edited) return;
@@ -24,7 +24,7 @@ export function wireHeightAutofill({ diameter, height, species, measured, notice
     height.value = value != null && Number.isFinite(value) && value > 0 ? fmtDecimal2(value) : '';
     height.dispatchEvent(new Event('input'));
     automatic = false;
-    if (measured) measured.value = '0';
+    if (measured) measured.checked = false;
     if (notice) {
       notice.hidden = !!height.value || !(d > 0);
       notice.textContent = S.HEIGHT_UNAVAILABLE;
@@ -33,11 +33,12 @@ export function wireHeightAutofill({ diameter, height, species, measured, notice
   height.addEventListener('input', () => {
     if (automatic) return;
     edited = String(height.value || '').trim() !== '';
-    if (measured) measured.value = edited ? '1' : '0';
+    if (measured) measured.checked = edited;
     if (notice && edited) notice.hidden = true;
   });
   diameter.addEventListener('input', update);
-  species.addEventListener('change', () => { edited = false; update(); });
+  species.addEventListener('change', update);
+  measured?.addEventListener('change', () => { edited = measured.checked; });
   // An estimated height is still captured data. Opening an existing value
   // must not replace it with a calculation from today's equations.
   if (notice) notice.hidden = true;

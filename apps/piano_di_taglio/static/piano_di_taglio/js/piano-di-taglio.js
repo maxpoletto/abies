@@ -1581,10 +1581,10 @@ function wireHypsoAutoH(form, regionId) {
   const d = form.querySelector(`#${ID_D_CM}`);
   const h = form.querySelector(`#${ID_H_M}`);
   const sp = form.querySelector(`#${ID_SPECIES}`);
-  const hMeasHidden = form.querySelector('#tf-h-measured');
+  const measured = form.querySelector('#tf-h-measured');
   if (!d || !h || !sp) return;
 
-  wireHeightAutofill({ diameter: d, height: h, species: sp, measured: hMeasHidden,
+  wireHeightAutofill({ diameter: d, height: h, species: sp, measured,
     notice: form.querySelector('[data-role="height-equation-status"]') }, hypsoParamsData, regionId);
 }
 
