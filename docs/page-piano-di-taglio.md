@@ -151,7 +151,7 @@ request, clears the saved selection. Filters and sorting remain independent.
 With checked interventions, the toolbar shows **Raggruppa**, **Modifica**,
 **Elimina** and **Annulla**. **Modifica** opens the metadata form for one checked
 intervention and is disabled for several, with an explanatory tooltip. Row
-navigation remains available for checked and unchecked interventions.
+navigation is disabled while any intervention is checked.
 
 The header's tri-state checkbox selects all filtered interventions across every
 page in this section and plan. Shift-clicking checkboxes selects a range;
@@ -425,8 +425,9 @@ The modal displays:
 
    **Editing and deleting marks.** Each row has a persistent checkbox.
    Clicking the checkbox or its map tree toggles the same selection, displayed
-   with an orange map halo. Clicking elsewhere on a row opens that tree's
-   single edit form without changing selection. Tree tooltips show the table fields using the shared
+   with an orange map halo. With no checked rows, clicking elsewhere on a row
+   opens that tree's single edit form. Individual row actions are disabled
+   while any tree is checked. Tree tooltips show the table fields using the shared
    labels and numeric formatting. Selection changes neither the filter nor
    the map view. Readers and closed worksites retain selection for inspection
    without edit/delete actions.

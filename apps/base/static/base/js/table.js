@@ -319,7 +319,7 @@ export class TableWrapper {
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
     if (this._table) this._table.destroy();
     if (this._tableClickWired) {
-      this._tableEl?.removeEventListener('click', this._tableClickHandler);
+      this._tableEl?.removeEventListener('click', this._tableClickHandler, true);
       this._tableClickWired = false;
     }
     this._el?.remove();
@@ -487,7 +487,7 @@ export class TableWrapper {
     // Row-action delegation on the stable container element, avoiding
     // SortableTable's onRowClick which stacks listeners on re-render.
     if ((this.selectable || this.onRowClick || this.canModify && hasRowActions(this.actions)) && !this._tableClickWired) {
-      this._tableEl.addEventListener('click', this._tableClickHandler);
+      this._tableEl.addEventListener('click', this._tableClickHandler, true);
       this._tableClickWired = true;
     }
 
@@ -501,7 +501,15 @@ export class TableWrapper {
   _handleTableClick(e) {
     const tr = e.target.closest('.sortable-table-row');
     const rowData = this.rowForElement(tr);
-    if (!rowData || this._selectionBusy) return;
+    if (!rowData) return;
+    // Capture precedes cell link/button handlers as well as the native action.
+    const selectionControl = e.target.closest('.table-delete-choice')
+      || e.target.closest('.table-delete-checkbox');
+    if (this._selectionBusy || this._selection.size && !selectionControl) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const rowId = rowData[ROW_ID_COL];
     if (this.selectable && e.target.closest('.table-delete-checkbox')) {
       e.stopPropagation();
@@ -595,6 +603,18 @@ export class TableWrapper {
       const checked = this.selectable && this._selection.has(row?.[ROW_ID_COL]);
       rowEl.classList.toggle('is-delete-selected', checked);
       if (this.selectable) rowEl.setAttribute('aria-selected', String(checked));
+      if (this.selectable) {
+        for (const control of rowEl.querySelectorAll(ROW_CLICK_IGNORE_SELECTOR)) {
+          if (control.closest('.table-delete-choice')) continue;
+          if (this._selection.size || this._selectionBusy) {
+            control.setAttribute('inert', '');
+            control.setAttribute('aria-disabled', 'true');
+          } else {
+            control.removeAttribute('inert');
+            control.removeAttribute('aria-disabled');
+          }
+        }
+      }
       const checkbox = rowEl.querySelector('.table-delete-checkbox');
       if (checkbox) {
         checkbox.checked = checked;
@@ -710,6 +730,8 @@ export class TableWrapper {
     this._selectionBar.hidden = !this._selection.size;
     this._tableEl?.classList.toggle('table-scroll-selectable', this.selectable);
     const count = this._selection.size;
+    this._tableEl?.classList.toggle('table-scroll-editable-rows',
+      !!this.onRowClick && !count && !this._selectionBusy);
     const checkbox = this._tableEl?.querySelector('.table-select-all-checkbox');
     if (checkbox) {
       const rows = this.getFilteredRows();

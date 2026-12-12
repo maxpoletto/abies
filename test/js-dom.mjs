@@ -9,6 +9,7 @@ export class Element {
     this.dataset = {};
     this.attributes = {};
     this.listeners = {};
+    this.captureListeners = {};
     this.style = { setProperty: (key, value) => { this.style[key] = value; } };
     this.classList = {
       contains: key => this.className.split(/\s+/).includes(key),
@@ -80,8 +81,14 @@ export class Element {
     if (deep) for (const child of this.children) clone.appendChild(child.cloneNode(true));
     return clone;
   }
-  addEventListener(event, fn) { (this.listeners[event] ||= []).push(fn); }
-  removeEventListener(event, fn) { this.listeners[event] = (this.listeners[event] || []).filter(item => item !== fn); }
+  addEventListener(event, fn, capture = false) {
+    const listeners = capture ? this.captureListeners : this.listeners;
+    (listeners[event] ||= []).push(fn);
+  }
+  removeEventListener(event, fn, capture = false) {
+    const listeners = capture ? this.captureListeners : this.listeners;
+    listeners[event] = (listeners[event] || []).filter(item => item !== fn);
+  }
   focus() { this.focused = true; }
   async dispatch(type = 'click', properties = {}) {
     if (this.disabled) return;
@@ -92,6 +99,12 @@ export class Element {
     const event = { target: this, stopped: false, ...properties,
       preventDefault() {}, stopPropagation() { this.stopped = true; } };
     const pending = [];
+    const path = [];
+    for (let node = this; node; node = node.parentNode) path.unshift(node);
+    for (const node of path) {
+      if (event.stopped) break;
+      for (const fn of node.captureListeners[type] || []) pending.push(fn(event));
+    }
     for (let node = this; node && !event.stopped; node = node.parentNode) {
       for (const fn of node.listeners[type] || []) pending.push(fn(event));
     }

@@ -49,24 +49,27 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     assert.equal(await calendar.locator('.table-selection-edit').isDisabled(),true);
     assert.equal(await calendar.locator('.table-selection-edit').getAttribute('title'),'La modifica multipla non è disponibile.');
     const secondPageYear = await rows.first().locator('[data-column="Anno previsto"]').innerText();
-    // Clicking a selected row opens its details and retains the off-page selection.
+    // Both selected and unselected row actions are unavailable during selection.
+    for (const index of [0,3]) await rows.nth(index).click();
+    assert.equal(new URL(page.url()).searchParams.has('i'),false);
+    assert.equal(await count(),'2 selezionati');
+    await calendar.locator('.table-selection-clear').click();
     await rows.nth(3).click();
     await page.locator('[data-action="close-item"]').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('i'),String(items[28]));
-    await backToCalendar();
-    assert.equal(await count(),'2 selezionati');
-    assert.equal(await checked(),1);
+    await backToCalendar(true);
+    assert.equal(await checked(),0);
     assert.equal(await rows.first().locator('[data-column="Anno previsto"]').innerText(),secondPageYear);
-    // Grouping and column order also survive browser Back from an unselected row.
-    await calendar.locator('.table-selected-first').click();
-    assert.equal(await checked(),2);
-    await rows.nth(2).click();
+    // Browser Forward can revisit details independently of disabled row actions.
+    await rows.first().locator('.table-delete-checkbox').check();
+    await page.goForward();
     await page.locator('[data-action="close-item"]').waitFor();
     await backToCalendar(true);
-    assert.equal(await checked(),2);
-    assert.equal(await calendar.locator('.table-selected-first').getAttribute('aria-pressed'),'true');
+    assert.equal(await count(),'1 selezionati');
+    await calendar.locator('.table-selection-clear').click();
     // Another client's changed version invalidates the entire restored selection.
-    await rows.first().click();
+    await rows.first().locator('.table-delete-checkbox').check();
+    await page.goForward();
     await page.locator('[data-action="close-item"]').waitFor();
     await page.route('**/api/piano-di-taglio/items/data/',async route=>{
       const headers = {...route.request().headers()};
@@ -74,7 +77,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       delete headers['if-none-match'];
       const response = await route.fetch({headers});
       const body = await response.json(), version = body.columns.indexOf('version');
-      body.rows.find(row=>row[0]===items[28])[version]++;
+      body.rows.find(row=>row[0]===items[25])[version]++;
       await route.fulfill({response,json:body});
     });
     await backToCalendar();
@@ -82,7 +85,6 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     assert.equal(await calendar.locator('.table-delete-bar').isVisible(),false);
     await page.unroute('**/api/piano-di-taglio/items/data/');
     // Returning after a failed freshness check never restores unchecked versions.
-    await rows.first().locator('.table-delete-checkbox').check();
     await rows.first().click();
     await page.locator('[data-action="close-item"]').waitFor();
     await page.route('**/api/piano-di-taglio/items/data/',route=>route.abort());
@@ -95,24 +97,33 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await rows.first().locator('.table-delete-checkbox').check();
     await page.locator('#pdt-plan-select').selectOption(process.env.TEST_OTHER_PLAN);
     assert.equal(await checked(),0);
-    // Harvest row opens one form even with a different harvest checked.
+    // Harvest rows and parcel links are disabled while selection is active.
     await page.goto(`${url}/prelievi`);
     const harvest = page.locator('[data-section="i"].collapsible-body');
     const harvestRows = harvest.locator('.sortable-table-row');
     await harvestRows.first().waitFor();
     await harvestRows.first().locator('.table-delete-checkbox').check();
     await harvestRows.nth(1).click();
+    assert.equal(await modal.count(),0);
+    await harvest.locator('.table-selection-clear').click();
+    await harvestRows.nth(1).click();
     await modal.waitFor();
     assert.equal(await modal.locator('[name="row_id"]').inputValue(),String(JSON.parse(process.env.TEST_HARVESTS)[1]));
     await closeModal();
-    assert.equal(await harvest.locator('.table-delete-checkbox:checked').count(),1);
+    assert.equal(await harvest.locator('.table-delete-checkbox:checked').count(),0);
+    await harvestRows.first().locator('.table-delete-checkbox').check();
     await harvestRows.nth(1).locator('.table-delete-checkbox').check();
     assert.equal(await harvest.locator('.table-selection-edit').isDisabled(),true);
     await harvest.locator('.table-selection-delete').click();
     assert.equal(await page.locator('.delete-selection-records li').count(),2);
     await page.locator('#modal-container [data-action="cancel"]').click();
     assert.equal(await harvest.locator('.table-delete-checkbox:checked').count(),2);
-    await harvestRows.first().locator('[data-column="Particella"] a').click();
+    const parcelLink = harvestRows.first().locator('[data-column="Particella"] a');
+    assert.equal(await parcelLink.getAttribute('aria-disabled'),'true');
+    await parcelLink.dispatchEvent('click');
+    assert.equal(new URL(page.url()).pathname,'/prelievi');
+    await harvest.locator('.table-selection-clear').click();
+    await parcelLink.click();
     await page.waitForURL('**/bosco?**');
     assert.equal(await modal.count(),0,'Parcel links navigate without opening the harvest form');
     // Readers retain direct row navigation, without edit or deletion controls.
@@ -122,9 +133,12 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await rows.first().locator('.table-delete-checkbox').check();
     assert.equal(await calendar.locator('.table-selection-edit,.table-selection-delete').count(),0);
     await rows.first().click();
+    assert.equal(new URL(page.url()).searchParams.has('i'),false);
+    await calendar.locator('.table-selection-clear').click();
+    await rows.first().click();
     await page.locator('[data-action="close-item"]').waitFor();
     await backToCalendar();
-    assert.equal(await checked(),1);
+    assert.equal(await checked(),0);
     assert.deepEqual(errors,[]);
     console.log('Operational row actions, checkbox selection, freshness and navigation passed');
   } finally { await browser.close(); }

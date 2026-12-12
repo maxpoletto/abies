@@ -136,8 +136,9 @@ Harvest records, harvest-plan interventions, marked trees and sampled trees
 have persistent, initially unchecked checkboxes. Selection is controlled by the
 checkboxes, independently of ordinary row actions. Clicking elsewhere on a row
 opens its single-record edit form; intervention rows open their detail page.
-The row action preserves the checked selection, even when the clicked record
-is already checked. Links and other interactive cells retain their own actions.
+While any row is checked, individual row actions and interactive data cells
+are disabled, including parcel links. The toolbar acts on the checked set.
+Clearing selection restores ordinary row actions and links.
 Readers can select records for inspection and open intervention details, but
 cannot edit or delete records.
 
@@ -154,8 +155,7 @@ The selection buttons have the same minimum width. **Raggruppa**, with tooltip
 page 1, preserving the column sort within each group. It changes neither
 filters nor totals, charts, exports or map contents. **Annulla** clears the
 selection. Canceling an edit form preserves selection. Saving a changed checked
-record invalidates the selection through its updated version; editing an
-unchecked record preserves the checked set.
+record invalidates the selection through its updated version.
 
 The header contains a tri-state checkbox aligned with the row checkboxes. It
 selects all filtered rows across every page, or clears them if all are checked.

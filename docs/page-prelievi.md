@@ -86,9 +86,9 @@ in the headers. VDP is an identifier and is not summed.
 
 ### Multi-row deletion
 
-Each row has a checkbox. Clicking elsewhere on a row opens that harvest's edit
-form without changing the checked selection. Parcel links still navigate to
-Bosco. With one checked row, **Modifica** edits it; with several checked rows,
+Each row has a checkbox. With no checked rows, clicking elsewhere on a row
+opens that harvest's edit form, and parcel links navigate to Bosco. While any
+row is checked, individual row actions and parcel links are disabled. With one checked row, **Modifica** edits it; with several checked rows,
 **Modifica** is disabled with an explanatory tooltip. **Elimina** always opens
 the shared confirmation. **Raggruppa** groups checked rows first; **Annulla**
 clears selection. Search and year/parcel filter changes clear selection;

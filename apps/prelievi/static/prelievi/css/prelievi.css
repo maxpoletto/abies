@@ -216,12 +216,3 @@
   white-space: normal;
   line-height: 1.2;
 }
-
-.sortable-table-cell.col-link-bosco {
-  cursor: pointer;
-}
-
-.sortable-table-cell.col-link-bosco:hover {
-  color: var(--color-bosco-green);
-  text-decoration: underline;
-}

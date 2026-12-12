@@ -46,10 +46,10 @@ for (const bulkEdit of [true, false]) {
   assert.deepEqual(edits, [1]);
   await t.rows()[0].dispatch();
   await t.rows()[1].dispatch();
-  assert.deepEqual(edits, [1,1,2], 'Checked and unchecked rows open their own record');
+  assert.deepEqual(edits, [1], 'Row actions are disabled while any checkbox is selected');
   assert.deepEqual(t.selected(), [1], 'Row actions preserve the existing checked set');
   await t.button('edit').dispatch();
-  assert.deepEqual(edits, [1,1,2,1], 'One checked row opens the single form');
+  assert.deepEqual(edits, [1,1], 'One checked row opens the single form');
   t.table.toggleSelection(32);
   assert.equal(t.table._table.currentPage, 1, 'Off-page map selection leaves pagination alone');
   assert.equal(t.button('edit').hidden, false, 'Multi-edit remains visible for every operational table');
@@ -59,14 +59,22 @@ for (const bulkEdit of [true, false]) {
   assert.deepEqual(bulkEdits, bulkEdit ? [[1,32]] : []);
   assert.deepEqual(t.selected(), [1,32], 'Canceling a bulk form preserves selection');
   assert.equal(t.all().indeterminate, true);
+  let navigated = 0;
   const link = new Element('a');
+  link.addEventListener('click', () => navigated++);
   t.rows()[1].appendChild(link);
   await link.dispatch();
   const control = new Element('button');
   t.rows()[1].appendChild(control);
   await control.dispatch();
-  assert.deepEqual(edits, [1,1,2,1], 'Interactive cells retain their own action');
+  assert.deepEqual(edits, [1,1], 'Interactive cells retain their own action');
   assert.deepEqual(t.selected(), [1,32]);
+  assert.equal(navigated, 0, 'Capture prevents the link handler while selecting');
+  await t.button('clear').dispatch();
+  await link.dispatch();
+  assert.equal(navigated, 1, 'Clearing selection restores links');
+  await t.rows()[1].dispatch();
+  assert.deepEqual(edits, [1,1,2], 'Clearing selection enables individual row actions again');
   t.table.destroy();
 }
 
@@ -81,6 +89,8 @@ await reader.checks()[0].dispatch();
 assert.equal(reader.button('edit'), null);
 assert.equal(reader.button('delete'), null);
 assert.deepEqual(reader.selected(), [1]);
+await reader.rows()[1].dispatch();
+assert.deepEqual(opened, [1], 'Readers also leave batch selection before navigating a row');
 reader.table.destroy();
 
 // Header selection and shift ranges include off-page rows and preserve sort.

@@ -80,21 +80,20 @@ const {observeMaps} = require('./map-browser.cjs');
       await table.getByRole('button',{name:'Raggruppa',exact:true}).click();
       assert.equal(await rows.locator('.table-delete-checkbox:checked').count(),2,
         'Selected-first ordering collects records from different pages');
-      // Row clicks open one record, independently of the checked/map selection.
-      for (const index of [0,2]) {
-        const number = await rows.nth(index).locator('[data-column="' + (numberLabel === 'numero' ? 'Numero' : 'N. albero') + '"]').innerText();
-        await rows.nth(index).click();
-        const single = page.locator('#modal-container form');
-        await single.waitFor();
-        assert.equal(await single.locator('[name="number"]').inputValue(), number);
-        assert.equal(await table.locator('.table-selection-count').innerText(),'2 selezionati');
-        await single.getByRole('button',{name:'Annulla',exact:true}).click();
-        assert.equal(await rows.locator('.table-delete-checkbox:checked').count(),2);
-      }
+      for (const index of [0,2]) await rows.nth(index).click();
+      assert.equal(await page.locator('#modal-container form').count(),0,
+        'Selected and unselected row actions are disabled during batch selection');
+      assert.equal(await table.locator('.table-selection-count').innerText(),'2 selezionati');
       const orange=await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--map-tree-selection').trim());
       assert.ok((await halos('.tree-detail-map')).every(halo=>halo.color===orange));
       await table.getByRole('button',{name:'Annulla',exact:true}).click();
       assert.equal((await halos('.tree-detail-map')).length,0);
+      await rows.first().click();
+      const singleForm = page.locator('#modal-container form');
+      await singleForm.waitFor();
+      await singleForm.getByRole('button',{name:'Annulla',exact:true}).click();
+      assert.equal(await table.locator('.table-delete-checkbox:checked').count(),0,
+        'Clearing batch selection restores single-tree editing');
       await table.locator('.sortable-table-pagination button').last().click();
       assert.equal(await rows.count(),5);
       assert.deepEqual((await mapState('.tree-detail-map',coordinates)).center,all.center,

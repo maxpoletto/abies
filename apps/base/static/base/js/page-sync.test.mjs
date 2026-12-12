@@ -631,6 +631,7 @@ const { TableWrapper } = await import('./table.js');
   const calls = [];
   const wrapper = Object.create(TableWrapper.prototype);
   wrapper._table = { data: [[10, 'Abete']] };
+  wrapper._selection = new Map();
   wrapper.actions = {
     onEdit: (rowId) => calls.push(['edit', rowId]),
     onDelete: (rowId) => calls.push(['delete', rowId]),
