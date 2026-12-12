@@ -34,6 +34,22 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
         fits:check.right <= form.getBoundingClientRect().right};
     });
     assert.ok(position.gap >= 8 && position.offset < 1 && position.fits,JSON.stringify(position));
+    const measurements = await form.evaluate(form=>{
+      const height = form.querySelector('#tf-h-m');
+      const l10 = form.querySelector('#id_l10_mm');
+      const pressler = form.querySelector('#tf-pressler-coeff');
+      const row = height.closest('.form-row').getBoundingClientRect();
+      return {heightBottom:row.bottom, l10Top:l10.getBoundingClientRect().top,
+        presslerTop:pressler.getBoundingClientRect().top,
+        separate:l10.closest('.form-row') === pressler.closest('.form-row')
+          && l10.closest('.form-row') !== height.closest('.form-row')};
+    });
+    assert.ok(measurements.separate && measurements.l10Top >= measurements.heightBottom,
+      `L10 and Pressler occupy the row after height: ${JSON.stringify(measurements)}`);
+    if (Number(process.env.TEST_WIDTH) >= 700) {
+      assert.ok(Math.abs(measurements.l10Top-measurements.presslerTop) < 1,
+        'L10 and Pressler stay together on the desktop row');
+    }
     await measured.uncheck();
     await save();
     await open(1);

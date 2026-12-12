@@ -411,7 +411,6 @@ input:focus, select:focus, textarea:focus {
 .form-row > .form-group.narrow { flex: 0 0 120px; }
 
 /* Height and its measured flag share one compact control group. */
-.tree-fustaia-fields > .form-row { flex-wrap: wrap; }
 .form-row.narrow > .tree-height-group { flex: 0 0 auto; }
 .tree-height-controls { display: flex; align-items: center; gap: 12px; }
 .tree-height-controls > input { width: 120px; }

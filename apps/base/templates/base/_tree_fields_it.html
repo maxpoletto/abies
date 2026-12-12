@@ -86,7 +86,7 @@ Expected context variables:
   {% endif %}
 </div>
 
-{% comment %} D / h / L10 row {% endcomment %}
+{% comment %} Diameter / height row, followed by supplementary measurements {% endcomment %}
 <div class="tree-fustaia-fields">
   <div class="form-row narrow">
     <div class="form-group">
@@ -107,6 +107,10 @@ Expected context variables:
         </label>
       </div>
     </div>
+  </div>
+
+  {% if show_l10 or show_pressler %}
+  <div class="form-row narrow">
     {% if show_l10 %}
       <div class="form-group">
         <label for="id_l10_mm">L10 (mm)</label>
@@ -123,6 +127,7 @@ Expected context variables:
       </div>
     {% endif %}
   </div>
+  {% endif %}
 
   <small class="text-muted tree-height-status" data-role="height-equation-status" hidden></small>
   <div class="vm-preview-row">

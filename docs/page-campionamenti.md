@@ -421,7 +421,8 @@ Fields: numero albero (pulldown — see "Cross-sample tree identity" below),
 specie, ceduo checkbox (toggles coppice shoot block), Diam (cm), Alt (m), L10 (mm,
 optional), Pressler coeff (defaults to per-species default), lat/lon (shared
 component), PAI checkbox. **Alt. misurata** sits beside the height input and
-records whether the height was measured. Its stored state is restored when
+records whether the height was measured. L10 and Pressler share the following
+row. The checkbox's stored state is restored when
 editing a measurement. In coppice entry, the same checkbox appears above the
 shoot rows and applies to their heights; switching entry mode preserves it.
 
