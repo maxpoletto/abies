@@ -8,11 +8,11 @@ from django.db import close_old_connections
 from django.utils import timezone
 
 from apps.base.models import TerrainImport, TerrainRefresh
-from apps.bosco import satellite_refresh, terrain_imports, terrain_products, terrain_queue
+from apps.bosco import locators, satellite_refresh, terrain_imports, terrain_products, terrain_queue
 
 
 class Command(BaseCommand):
-    help = 'Process satellite, hillshade and print context refreshes queued in Cartografia or by the schedule.'
+    help = 'Refresh map locators and process queued satellite, hillshade and print context updates.'
 
     def add_arguments(self, parser):
         parser.add_argument('--once', action='store_true', help='Check the schedule and process one queued job.')
@@ -34,10 +34,14 @@ class Command(BaseCommand):
         TerrainRefresh.objects.filter(state=TerrainRefresh.State.RUNNING).update(
             state=TerrainRefresh.State.QUEUED,
         )
-        next_check = next_cleanup = 0
+        next_check = next_cleanup = next_locator = 0
+        locator_state = {}
 
         def check_schedule():
-            nonlocal next_check, next_cleanup
+            nonlocal next_check, next_cleanup, next_locator
+            if time.monotonic() >= next_locator:
+                locators.refresh(locator_state)
+                next_locator = time.monotonic() + 2
             if time.monotonic() >= next_cleanup:
                 terrain_products.prune(timezone.now())
                 next_cleanup = time.monotonic() + 5 * 60

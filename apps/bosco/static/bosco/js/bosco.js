@@ -97,6 +97,7 @@ import {
   parcelMatchesGovernance, productionDeltaByParcel, productionYears, regionalProductionChart,
 } from './bosco-production.js';
 import { wireProductionReport } from './bosco-production-report.js';
+import { MapLocator } from './bosco-locator.js';
 import {
   E_HARVEST, Q_AGE, Q_ALTITUDE, Q_AVG_GRADE, Q_BOUNDARIES, Q_EVI, Q_NDMI, Q_NDVI,
 } from './bosco-metrics.js';
@@ -220,6 +221,7 @@ let legendEl = null;
 let statusEl = null;
 let detailOverlay = null;
 let detailTitle = null;
+let detailLocator = null;
 let detailScopeLabel = null;
 let detailPrevButton = null;
 let detailNextButton = null;
@@ -324,7 +326,7 @@ const page = createPage({
 
 export async function mount(params) {
   await page.mount(params);
-  if (root) updateProductionVisibility();
+  if (root) updateDetailVisibility();
 }
 export const unmount = page.unmount;
 export const onQueryChange = page.onQueryChange;
@@ -399,6 +401,7 @@ function mountPage(el, params) {
   statusEl = el.querySelector('[data-role="status"]');
   detailOverlay = el.querySelector('[data-target="detail-overlay"]');
   detailTitle = el.querySelector('[data-target="detail-title"]');
+  detailLocator = new MapLocator(el.querySelector('[data-target="detail-locator"]'));
   detailScopeLabel = el.querySelector('[data-target="detail-scope"]');
   detailPrevButton = el.querySelector('[data-action="detail-prev-parcel"]');
   detailNextButton = el.querySelector('[data-action="detail-next-parcel"]');
@@ -448,6 +451,8 @@ function mountPage(el, params) {
 }
 
 function destroyPage() {
+  detailLocator?.destroy();
+  detailLocator = null;
   planSource?.destroy();
   planSource = null;
   destroyMap();
@@ -1878,8 +1883,10 @@ function selectedCharacteristicLabel() {
 function syncDetailOverlay(state) {
   if (!detailOverlay) return;
   const scope = detailScopeForState(state);
+  detailLocator.show(scope);
   const showReport = productionReport && scope?.type === 'region' && state.openSections.includes('p');
   syncProductionReport(showReport ? scope.regionId : null);
+  updateDetailVisibility();
   if (!scope) {
     detailOverlay.hidden = true;
     updateDetailNavigation(null);
@@ -1897,8 +1904,8 @@ function syncDetailOverlay(state) {
   if (state.openSections.includes('p')) renderProduction();
 }
 
-function updateProductionVisibility() {
-  cache.setVisible(productionReportDataId ? [...BOSCO_DATA_IDS, productionReportDataId] : BOSCO_DATA_IDS);
+function updateDetailVisibility() {
+  cache.setVisible([...BOSCO_DATA_IDS, productionReportDataId, detailLocator?.dataId].filter(Boolean));
 }
 
 function syncProductionReport(regionId) {
@@ -1909,7 +1916,7 @@ function syncProductionReport(regionId) {
   productionReportDataId = dataId;
   productionReportError = false;
   productionReport?.hide();
-  updateProductionVisibility();
+  updateDetailVisibility();
   if (!dataId) return;
   cache.register(dataId, `/api/bosco/historical-production/${regionId}/`);
   productionReportDispose = cache.onUpdate(dataId, () => {

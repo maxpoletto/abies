@@ -366,6 +366,33 @@ increment) are more meaningful at region level than at parcel level.
 A small header at the top of the page indicates scope (regione |
 regione + particella).
 
+Beside the name, a 64 px high locator shows the region's parcel outlines.
+The name occupies a consistent-width column so the locator stays in place
+during keyboard navigation. The detail header is borderless.
+The current parcel is filled in Abies green; region detail fills all parcels
+green. Each parcel page uses the same north-up region extent, including
+detached polygons and holes. The locator has no map tiles or controls.
+
+The geographic worker prepares SVG paths from published parcel geometry,
+simplified at subpixel precision in Web Mercator. One compressed path set
+serves every parcel in the region. The browser applies the shared colors and
+changes the highlight locally when navigating between parcels.
+Self-intersecting legacy rings are normalized for this display without changing
+their stored boundaries.
+
+The worker checks parcel identities, versions and publication status during
+its normal loop. A changed border, parcel addition, deletion or reassignment
+reframes the entire affected region. Roads, drawings and name-only changes do
+not replace the locator data. Each complete regional file is published by
+atomic replacement under `data/digests/region_locator_<region-id>.json.gz`.
+Initial imports and missing files are handled by the same worker pass,
+independently of satellite credentials and terrain downloads.
+
+`/api/bosco/locators/<region-id>/` serves these paths with a content ETag through
+the shared client cache. Visible locators use the normal five-minute refresh;
+opening another region revalidates its cached data. The locator is omitted
+when no published geometry is available or its initial processing is pending.
+
 The page is a single scrollable column of collapsible sections,
 following the standard Abies idiom:
 

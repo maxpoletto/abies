@@ -9,6 +9,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await context.addCookies([{name:'sessionid',value:process.env.TEST_SESSION,url}]);
     await context.route(/^https?:\/\//, route=>new URL(route.request().url()).origin === url ? route.continue() : route.abort());
     const page = await context.newPage(), errors = [];
+    let locatorRequests = 0;
+    page.on('request',request=>{if (request.url().includes('/api/bosco/locators/')) locatorRequests++;});
     page.on('pageerror', error=>errors.push(error.message));
     page.setDefaultTimeout(10000);
     const calendar = page.locator('[data-target="table-f"]');
@@ -155,9 +157,50 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
       && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
     await page.locator('[data-target="detail-overlay"]').waitFor();
+    const locator = page.locator('[data-target="detail-locator"] svg');
+    await locator.waitFor();
+    assert.equal(await locator.locator('path').count(),2);
+    assert.equal(await locator.locator('.is-selected').count(),1);
+    assert.equal(await locator.locator('.is-selected').getAttribute('data-parcel-id'),process.env.TEST_PARCEL);
+    const frame = await locator.getAttribute('viewBox');
+    const layout = await locator.evaluate(svg=>{
+      const box = svg.getBoundingClientRect(), header = svg.closest('.bosco-detail-header').getBoundingClientRect();
+      const title = svg.closest('.bosco-detail-header').querySelector('h1').getBoundingClientRect();
+      const actions = svg.closest('.bosco-detail-header').querySelector('.bosco-detail-actions').getBoundingClientRect();
+      return {height:box.height,headerHeight:header.height,inside:box.left>=header.left && box.right<=header.right,
+        clear:box.left>=title.right && box.right<=actions.left};
+    });
+    assert.ok(layout.height>=60 && layout.height<=80 && layout.inside && layout.clear,
+      'The locator fits beside the title and navigation on desktop and phone');
+    assert.ok(layout.headerHeight<=84,'The small locator keeps the header compact');
+    const originalLocator = await locator.boundingBox();
+    const title = page.locator('[data-target="detail-title"]');
+    const originalName = await title.boundingBox();
+    for (const [key,id] of [
+      ['ArrowRight',process.env.TEST_OTHER_PARCEL], ['ArrowLeft',process.env.TEST_PARCEL],
+      ['ArrowRight',process.env.TEST_OTHER_PARCEL], ['ArrowLeft',process.env.TEST_PARCEL],
+    ]) {
+      await page.keyboard.press(key);
+      await page.waitForURL(u=>u.searchParams.get('pa')===id);
+      assert.equal(await locator.locator('.is-selected').getAttribute('data-parcel-id'),id);
+      const next = await locator.boundingBox(), name = await title.boundingBox();
+      assert.ok(Math.abs(next.x-originalLocator.x)<.5 && Math.abs(next.y-originalLocator.y)<.5,
+        'The locator stays fixed when arrow keys change parcel-name length');
+      assert.ok(Math.abs(name.width-originalName.width)<.5,'Parcel names share the same column width');
+    }
+    assert.equal(await page.locator('.bosco-detail-header').evaluate(el=>
+      getComputedStyle(el).borderBottomWidth),'0px','The detail header has no extra green divider');
+    if (process.env.ABIES_BROWSER_SCREENSHOT_DIR) {
+      await page.locator('.bosco-detail-header').screenshot({path:
+        `${process.env.ABIES_BROWSER_SCREENSHOT_DIR}/locator-${process.env.TEST_WIDTH}.png`});
+    }
     assert.equal(await modal.count(),0);
     await page.goto(`${url}/bosco?c=${process.env.TEST_REGION}&v=2&vo=p`);
     const production = page.locator('[data-detail-section="p"]');
+    await locator.waitFor();
+    assert.equal(await locator.getAttribute('viewBox'),frame);
+    assert.equal(await locator.locator('.is-selected').count(),2);
+    const regionRequests = locatorRequests;
     const breakdown = production.locator('[data-target="production-breakdown"]');
     await breakdown.locator('summary').click();
     const reportLink = breakdown.locator('.parcel-link').first();
@@ -167,6 +210,9 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.waitForURL(u=>u.pathname==='/bosco' && u.searchParams.get('pa')===process.env.TEST_PARCEL
       && u.searchParams.get('c')===process.env.TEST_REGION && u.searchParams.get('v')==='1');
     await page.locator('[data-target="detail-overlay"]').waitFor();
+    assert.equal(await locator.locator('.is-selected').count(),1);
+    assert.equal(await locator.getAttribute('viewBox'),frame);
+    assert.equal(locatorRequests,regionRequests,'Moving within the region reuses its locator data');
     assert.deepEqual(errors,[]);
     console.log('Operational row actions, checkbox selection, freshness and navigation passed');
   } finally { await browser.close(); }

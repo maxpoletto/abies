@@ -80,6 +80,13 @@ same loop. It handles one refresh at a time. During a long backfill it checks
 for due work between acquisition dates. A request made while it is busy
 stays queued until it can run.
 
+Before processing queued geographic layers, the same worker checks Bosco's
+[region locators](page-bosco.md#per-parcel-and-per-region-page). Their compact
+SVG paths depend only on published parcel geometry. They are generated without
+satellite credentials or terrain downloads and published as one atomic file per
+region. The worker also checks them between steps of a long geographic refresh.
+This task uses the existing process and loop.
+
 SQLite persists pending work, selected acquisition dates, and seasonal
 outcomes across restarts. Repeated clicks and overlapping schedule triggers
 combine into one refresh per compresa, with one follow-up if its geometry

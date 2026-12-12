@@ -2,9 +2,10 @@
 
 from django.urls import path
 
-from apps.bosco import plan_source, production, road_details, terrain_views, views
+from apps.bosco import locators, plan_source, production, road_details, terrain_views, views
 
 urlpatterns = [
+    path('locators/<int:region_id>/', locators.data, name='bosco-map-locator'),
     path('roads/<int:road_id>/detail/', road_details.detail, name='bosco-road-detail'),
     path('terrain/<int:region_id>/layers/', terrain_views.catalog),
     path('terrain/<int:region_id>/contours/<slug:fingerprint>/', terrain_views.context_resource, {'kind': 'contours'}),
