@@ -141,38 +141,28 @@ starts with this type selected. An empty section keeps the same table controls,
 so its first intervention can be imported or entered manually without finding
 a separate empty-state action.
 
-Clicking on a row (or its pencil icon) navigates to the full-page
-"view/edit harvest plan item" view (which surfaces marks/prelievi
-and the state-transition buttons).
+Clicking a row outside its checkbox opens the full-page intervention detail
+view, with marks, harvests and lifecycle controls. Checking the row selects it
+without opening details. Selection and pagination are restored when returning
+from details, after refreshing the intervention digest and validating every
+checked version. A changed or missing checked item, or a failed freshness
+request, clears the saved selection. Filters and sorting remain independent.
 
-The per-row trash icon is available in every lifecycle state. Clicking it
-runs a live server dependency check before any confirmation is shown. The
-server blocks deletion while `tree_mark` or `harvest` rows remain; their
-protected foreign keys ensure that user-entered records cannot be lost
-accidentally.
-The user must delete those dependencies first, individually or through the
-mark/harvest table selection controls, exporting them if they want a record.
-`harvest_transition` rows are implicit lifecycle history, have no separate user-facing delete action, and cascade automatically
-with the item. Item state alone does not block deletion because it remains
-advanced after its substantive dependencies have been removed.
+With checked interventions, the toolbar shows **Raggruppa**, **Modifica**,
+**Elimina** and **Annulla**. **Modifica** opens the metadata form for one checked
+intervention and is disabled for several, with an explanatory tooltip. Row
+navigation remains available for checked and unchecked interventions.
 
-Once the marks and harvests are gone there is no substantive child row to back
-up, so the per-item confirmation does **not** include the forced-CSV-download
-step that the plan-level delete has. The modal just shows the warning and
-`[Annulla] [Elimina]`. Per-row Esporta remains available from the view/edit
-header while dependent records still exist.
-
-The fustaia and coppice action-column headers also offer multi-row deletion.
-The header trash icon enters checkbox selection mode without deleting anything.
-The header then shows a tri-state checkbox and `×`: the checkbox selects or
-deselects all eligible interventions matching the current filters across every
-page within this section/plan, and `×` exits selection mode. Shift-click selects
-a range in the current sorted order. `Elimina selezionati (N)` shows the count
-and opens one confirmation listing the selected interventions. Changing the
-plan or search clears selection. A single protected or stale intervention
-blocks the entire batch; no selected intervention is removed. A protected-dependency error lists the
-interventions that still have marks or harvests, including their IDs. Lifecycle
-transitions cascade with each accepted deletion. The plan itself keeps its separate export/delete flow.
+The header's tri-state checkbox selects all filtered interventions across every
+page in this section and plan. Shift-clicking checkboxes selects a range;
+changing plan or search clears selection. **Elimina** opens the shared
+confirmation listing all checked interventions and their versions. A protected
+or stale intervention blocks the entire batch; no selected intervention is
+removed. Dependency errors list the interventions that still have marks or
+harvests. Those records must be deleted first. Lifecycle transitions cascade
+with an accepted deletion; intervention state alone does not block deletion.
+The confirmation does not require a calendar export. The plan itself retains
+its separate export/delete flow.
 See [Multi-row deletion](ui-design-patterns.md#multi-row-deletion).
 
 #### "Add-harvest-plan-item" modal
@@ -434,8 +424,9 @@ The modal displays:
    server exports all marks; the endpoint also accepts GET for integrations.
 
    **Editing and deleting marks.** Each row has a persistent checkbox.
-   Clicking a row or its map tree toggles the same selection, displayed with
-   an orange map halo. Tree tooltips show the table fields using the shared
+   Clicking the checkbox or its map tree toggles the same selection, displayed
+   with an orange map halo. Clicking elsewhere on a row opens that tree's
+   single edit form without changing selection. Tree tooltips show the table fields using the shared
    labels and numeric formatting. Selection changes neither the filter nor
    the map view. Readers and closed worksites retain selection for inspection
    without edit/delete actions.
@@ -572,8 +563,8 @@ Title: Interventi ceduo
 
 This section contains a flat sortable-table of calendar entries for coppice
 parcels. It has the same shape and the same affordances as the fustaia
-section (`Esporta`, `Importa CSV`, `+ Nuovo intervento`, and edit/trash
-icons per row), reusing the same "Add-harvest-plan-item" and "View/edit-harvest-plan-
+section (`Esporta`, `Importa CSV`, `+ Nuovo intervento`, and row
+checkboxes), reusing the same "Add-harvest-plan-item" and "View/edit-harvest-plan-
 item" modals.
 
 The sortable table has the following columns: `Anno previsto`, `Anno

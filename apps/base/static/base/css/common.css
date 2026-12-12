@@ -832,9 +832,6 @@ input:focus, select:focus, textarea:focus {
 }
 .table-delete-checkbox,
 .table-select-all-checkbox { width: 18px; height: 18px; margin: 0; cursor: pointer; }
-/* Reserve the header's cancel slot beside each row checkbox. */
-.sortable-table-row .table-delete-choice { margin-inline-end: 28px; }
-.table-scroll-selectable .sortable-table-row .table-delete-choice { margin-inline-end: 0; }
 .table-selected-first[aria-pressed="true"] { background: var(--color-bosco-green-muted); }
 .table-delete-bar {
   display: flex;
@@ -845,9 +842,8 @@ input:focus, select:focus, textarea:focus {
 }
 .table-delete-bar[hidden] { display: none; }
 .table-selection-count ~ .btn { min-width: 7rem; }
-.table-scroll-delete-selection .sortable-table-row { cursor: pointer; user-select: none; }
-.table-scroll-delete-selection .sortable-table-row.is-delete-selected,
-.table-scroll-delete-selection .sortable-table-row.is-delete-selected:hover {
+.table-scroll-selectable .sortable-table-row.is-delete-selected,
+.table-scroll-selectable .sortable-table-row.is-delete-selected:hover {
   background: #dbeee4;
 }
 .delete-selection-records { max-height: 40vh; overflow: auto; padding-left: 1.5rem; }
@@ -865,14 +861,14 @@ input:focus, select:focus, textarea:focus {
 
 .action-icon:hover { color: var(--color-bosco-green); }
 
-.action-edit:empty, .table-edit-toggle:empty, .icon-pencil { --action-image: url('../img/icons/pencil.webp'); }
-.action-delete:empty, .table-delete-toggle:empty { --action-image: url('../img/icons/trash.webp'); }
+.action-edit:empty, .icon-pencil { --action-image: url('../img/icons/pencil.webp'); }
+.action-delete:empty { --action-image: url('../img/icons/trash.webp'); }
 .mc-ruler { --action-image: url('../img/icons/ruler.webp'); }
 .mc-pin { --action-image: url('../img/icons/pin.webp'); }
 .mc-menu, .hamburger { --action-image: url('../img/icons/menu.webp'); }
 .map-help-button { --action-image: url('../img/icons/help.webp'); }
 
-:is(.action-edit:empty, .table-edit-toggle:empty, .action-delete:empty, .table-delete-toggle:empty,
+:is(.action-edit:empty, .action-delete:empty,
     .icon-pencil, .mc-control-button, .hamburger, .map-help-button)::before {
   content: '';
   display: inline-block;

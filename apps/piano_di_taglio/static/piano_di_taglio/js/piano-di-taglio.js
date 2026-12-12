@@ -127,6 +127,7 @@ let descriptionEl = null;
 let planSelectEl = null;
 let activeItemId = null;
 let itemRenderSeq = 0;
+let calendarViewState = null;
 let prelieviData = null;
 let itemPrelieviTable = null;
 let itemMarkView = null;
@@ -210,6 +211,7 @@ function destroyPage() {
   itemRenderSeq += 1;
   activePlanId = null;
   activeItemId = null;
+  calendarViewState = null;
   plansData = itemsData = hypsoParamsData = prelieviData = parcelsGeo = null;
   speciesNames = [];
   descriptionEl = null;
@@ -228,7 +230,7 @@ function destroyTables() {
 function onItemsUpdate() {
   itemsData = cache.get(ITEMS_ID);
   for (const k of SECTION_KEYS) {
-    if (sections[k].table) sections[k].table.setData(itemsData);
+    if (itemsData) sections[k].table?.setData(itemsData);
   }
   if (itemViewContext) {
     const row = itemsData?.rows.find(record => record[0] === activeItemId);
@@ -290,8 +292,12 @@ function syncURL(push = false) {
   const openKeys = SECTION_KEYS.filter(k => sections[k].open).join('');
   if (openKeys !== DEFAULT_OPEN) u.set('o', openKeys);
 
-  writeTableState(u, sections.f.table, FUSTAIA_TABLE_KEYS);
-  writeTableState(u, sections.c.table, CEDUO_TABLE_KEYS);
+  for (const [key, keys] of [['f', FUSTAIA_TABLE_KEYS], ['c', CEDUO_TABLE_KEYS]]) {
+    const saved = calendarViewState?.[key];
+    writeTableState(u, sections[key].table || (saved && {
+      getSort: () => saved.sort, getSearchText: () => saved.searchText,
+    }), keys);
+  }
 
   navigateWithParams(PAGE_PATH, u, !push);
 }
@@ -401,10 +407,11 @@ function buildTable(s) {
     digest: itemsData,
     columnDefs: buildItemColumnDefs(itemsData.columns, s.hiddenCols),
     canModify: modify,
+    selectable: true,
+    onRowClick: navigateToItem,
     actions: modify ? {
       onAdd: () => showAddItemModal(s),
-      onEdit: (rowId) => navigateToItem(rowId),
-      onDelete: (rowId) => confirmDeleteItem(rowId),
+      onEdit: showItemEditForm,
       onDeleteSelected: rows => confirmDeleteSelection({
         dataId: ITEMS_ID, rows, columns: itemsData.columns, url: ITEM_DELETE_URL,
         body: { [FIELD_HARVEST_PLAN_ID]: activePlanId },
@@ -442,7 +449,7 @@ function applyPlanFilter(s) {
     s.table.setExternalFilter((row) => {
       if (activePlanId != null && row[planCol] !== activePlanId) return false;
       return s.itemMatcher(row);
-    });
+    }, `${activePlanId}:${s.kind}`);
   }
 }
 
@@ -696,65 +703,9 @@ function toggleField(form, selector, visible) {
   inp.disabled = !visible;
 }
 
-// ---------------------------------------------------------------------------
-// Per-item dangerous-delete flow. The server checks actual marks/harvests;
-// transition history is owned metadata and cascades with the item.
-// ---------------------------------------------------------------------------
-
-async function confirmDeleteItem(itemId) {
-  if (!itemsData) return;
-  if (!await deletionAllowed(`${ITEM_DELETE_URL}${itemId}/`)) return;
-
-  const c = itemsData.columns;
-  const row = itemsData.rows.find(r => r[c.indexOf(ROW_ID)] === itemId);
-  if (!row) return;
-
-  const regionName = row[c.indexOf(S.COL_REGION)];
-  const parcel = row[c.indexOf(S.COL_PARCEL)];
-  const year = row[c.indexOf(S.COL_YEAR_PLANNED)];
-
-  // Marks/harvests are checked server-side. Once they are gone there is no
-  // substantive row to back up, so this flow does not force an export.
-  showCascadeDeleteModal({
-    title: S.DELETE_ITEM_TITLE,
-    warning: S.DELETE_ITEM_WARNING(year, regionName, parcel || ''),
-    onDelete: () => doDeleteItem(itemId),
-  });
-}
-
-async function doDeleteItem(itemId) {
-  await deleteRowWithVersion(
-    ITEMS_ID, itemId, `${ITEM_DELETE_URL}${itemId}/`,
-    {
-      confirmMessage: null,
-      onSuccess: (data) => {
-        const touched = applyWriteResponse(data);
-        if (!touched.has(ITEMS_ID)) cache.removeRow(ITEMS_ID, itemId);
-        itemsData = cache.get(ITEMS_ID);
-        for (const k of SECTION_KEYS) {
-          sections[k].table?.setData(itemsData);
-        }
-      },
-      onConflict: (data) => {
-        applyWriteResponse(data);
-        renderItemView(itemId);
-      },
-    },
-  );
-}
-
 function downloadItemExport(itemId) {
   downloadFromURL(`${ITEM_EXPORT_URL}${itemId}/`);
 }
-
-/**
- * Shared dangerous-delete modal.  When `onExport` is provided, the
- * modal includes a forced-download step (Esporta must be clicked
- * before Elimina enables) — used for plan-level delete where the
- * planning calendar is worth backing up.  When `onExport` is
- * omitted (per-item delete in PLANNED state with no deps), the
- * export step is skipped: Elimina is enabled immediately.
- */
 
 // ---------------------------------------------------------------------------
 // Modifica piano modal (pencil) — three tabs.  Identity (name +
@@ -945,6 +896,7 @@ function applyWriteResponse(data) {
 // ---------------------------------------------------------------------------
 
 function setActivePlan(planId) {
+  if (planId !== activePlanId) calendarViewState = null;
   if (planId == null || isNaN(planId)) {
     activePlanId = null;
     renderDescription();
@@ -1031,6 +983,9 @@ function navigateToItem(itemId) {
 }
 
 function openItemView(itemId, push = false) {
+  if (SECTION_KEYS.some(k => sections[k].table)) {
+    calendarViewState = Object.fromEntries(SECTION_KEYS.map(k => [k, sections[k].table?.getViewState()]));
+  }
   activeItemId = itemId;
   if (push) syncURL(true);
   disposeEscape?.();
@@ -1040,18 +995,34 @@ function openItemView(itemId, push = false) {
   renderItemView(itemId);
 }
 
-function closeItemView(push = false) {
+async function closeItemView(push = false) {
   if (disposeEscape) { disposeEscape(); disposeEscape = null; }
   if (disposeItemKeyboard) { disposeItemKeyboard(); disposeItemKeyboard = null; }
   destroyItemTables();
-  itemRenderSeq += 1;
+  const seq = ++itemRenderSeq;
   activeItemId = null;
   cache.setVisible(PAGE_DATA_IDS);
   if (push) syncURL(true);
+  const saved = calendarViewState;
+  let fresh = false;
+  try {
+    itemsData = await cache.load(ITEMS_ID);
+    fresh = true;
+  } catch {
+    if (seq === itemRenderSeq) showError(S.ERROR_NETWORK);
+  }
+  if (seq !== itemRenderSeq) return;
   const el = document.getElementById('content');
   if (el) {
     buildPage(el);
-    setActivePlan(activePlanId);
+    applyParams(Object.fromEntries(new URLSearchParams(location.search)));
+    if (saved === calendarViewState && activeItemId == null) {
+      for (const k of SECTION_KEYS) {
+        const state = saved?.[k];
+        if (state) sections[k].table?.restoreViewState(fresh ? state : {...state, selectedRows: []});
+      }
+      calendarViewState = null;
+    }
   }
 }
 
@@ -1349,7 +1320,7 @@ function showItemEditForm(itemId) {
   );
   const kind = rowIsCoppice(row) ? 'ceduo' : 'fustaia';
   fetchAndOpenItemForm(`${ITEM_FORM_URL}${itemId}/`, kind, {
-    onDone: () => renderItemView(itemId),
+    onDone: () => { if (itemViewIsActive(itemId)) renderItemView(itemId); },
   });
 }
 

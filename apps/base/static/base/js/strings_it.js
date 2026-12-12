@@ -42,8 +42,6 @@ export const TABLE_LABELS = {
   empty: NO_RESULTS,
   actionEdit: ACTION_EDIT,
   actionDelete: ACTION_DELETE,
-  selectForDelete: 'Seleziona elementi da eliminare',
-  selectForEdit: 'Seleziona elementi da modificare',
   cancelSelection: 'Annulla selezione',
   clearSelection: CANCEL,
   selectAll: 'Seleziona tutte le righe filtrate, su tutte le pagine',
@@ -51,7 +49,7 @@ export const TABLE_LABELS = {
   selectRow: 'Seleziona riga {id}',
   selectedCount: '{count} selezionati',
   deleteSelected: 'Elimina selezionati ({count})',
-  editSelected: 'Modifica selezionati ({count})',
+  bulkEditUnavailable: 'La modifica multipla non è disponibile.',
   selectedFirst: 'Raggruppa',
   selectedFirstTitle: 'Mostra prima gli elementi selezionati',
   boolYes: 'Sì',
@@ -644,13 +642,10 @@ export const EDIT_PLAN_CHECKBOX_COPPICE = 'File contiene il calendario ceduo';
 export const LABEL_CSV_FILE           = 'File CSV';
 export const IMPORT_LABEL             = 'Importa';
 
-// Dangerous-delete (plan + per-item).
+// Plan deletion.
 export const DELETE_PLAN_TITLE   = 'Elimina piano';
 export const DELETE_PLAN_WARNING = name =>
   `Il piano "${name}" e tutte le sue voci saranno eliminati definitivamente.`;
-export const DELETE_ITEM_TITLE = 'Elimina intervento';
-export const DELETE_ITEM_WARNING = (year, region, parcel) =>
-  `L'intervento ${year} ${region}${parcel ? ` ${parcel}` : ''} sarà eliminato definitivamente.`;
 
 // Piano di taglio digest column headers (mirror config/strings_it.py).
 export const COL_YEAR_START           = 'Anno inizio';

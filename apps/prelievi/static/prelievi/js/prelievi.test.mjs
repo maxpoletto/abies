@@ -92,6 +92,7 @@ class MockElement {
     this.children = [];
     for (const child of children) this.appendChild(child);
   }
+  removeAttribute(name) { delete this[name]; }
   remove() { this.removed = true; }
   focus() { this.focused = true; }
   addEventListener(type, fn) { (this._listeners[type] ||= []).push(fn); }
@@ -99,9 +100,10 @@ class MockElement {
     this._listeners[type] = (this._listeners[type] || []).filter(f => f !== fn);
   }
   click() {
-    const event = { target: this, preventDefault() {} };
+    const event = { target: this, stopped: false, preventDefault() {},
+      stopPropagation() { this.stopped = true; } };
     let node = this;
-    while (node) {
+    while (node && !event.stopped) {
       for (const fn of node._listeners?.click || []) fn(event);
       node = node.parentNode;
     }
@@ -204,6 +206,7 @@ function buildTableSummaryTemplate() {
 function buildConfirmTemplate() {
   const frag = el('fragment');
   frag.appendChild(el('p', { dataset: { field: 'message' } }));
+  frag.appendChild(el('ol', {dataset: {target: 'records'}}));
   const actions = el('div', { className: 'form-actions' });
   actions.appendChild(el('button', { dataset: { action: 'cancel' } }));
   actions.appendChild(el('button', { dataset: { action: 'confirm' } }));
@@ -258,7 +261,7 @@ const templates = {
   'tmpl-csv-import-modal': {content: csvImportTemplate(tag => el(tag))},
   'tmpl-table-summary-label': { content: buildTableSummaryTemplate() },
   'tmpl-prelievi-page': { content: buildPrelieviTemplate() },
-  'tmpl-confirm-modal': { content: buildConfirmTemplate() },
+  'tmpl-delete-selected-modal': { content: buildConfirmTemplate() },
 };
 
 globalThis.document = {
@@ -357,7 +360,7 @@ globalThis.window = {
 const S = await import(staticModule('base/js/strings.js'));
 const PrelieviCharts = await import(staticModule('prelievi/js/charts.js'));
 const PrelieviCalendar = await import(staticModule('prelievi/js/calendar.js'));
-const { STATIC_COLS } = await import(staticModule('base/js/prelievi-columns.js'));
+const { STATIC_COLS, boscoUrlForHarvestRow } = await import(staticModule('base/js/prelievi-columns.js'));
 const speciesDigest = {
   columns: [ROW_ID, S.COL_NAME],
   rows: [[1, 'Abete'], [2, 'Abete Rosso'], [3, 'Castagno']],
@@ -605,9 +608,9 @@ function totalValue(column) {
     .find(cell => cell.dataset.column === column)?.textContent;
 }
 
-eq(prelievi.boscoUrlForHarvestRow(digest.rows[1], digest.columns), '/bosco?c=10&v=1&pa=102',
+eq(boscoUrlForHarvestRow(digest.rows[1], digest.columns), '/bosco?c=10&v=1&pa=102',
    'boscoUrlForHarvestRow builds a parcel overlay URL from stable ids');
-eq(prelievi.boscoUrlForHarvestRow(digest.rows[1], [ROW_ID, S.COL_DATE]), null,
+eq(boscoUrlForHarvestRow(digest.rows[1], [ROW_ID, S.COL_DATE]), null,
    'boscoUrlForHarvestRow returns null without stable ids');
 
 const currentYear = new Date().getFullYear();
@@ -796,10 +799,11 @@ await prelievi.mount({});
 const tableEl = contentEl.querySelector('.table-scroll');
 const row = el('tr', { className: 'sortable-table-row' });
 row.dataset.index = '0';
-const del = el('span', { className: 'action-icon action-delete' });
+const del = el('input', { className: 'table-delete-checkbox', type: 'checkbox' });
 row.appendChild(del);
 tableEl.appendChild(row);
 del.click();
+contentEl.querySelector('.table-selection-delete').click();
 eq(browserConfirmCalls, 0, 'delete action does not call the browser confirm');
 check(Boolean(modalEl.querySelector('[data-action="confirm"]')),
       'delete action opens the shared confirm modal');

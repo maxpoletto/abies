@@ -8,11 +8,11 @@ import {
   matchesSearch, searchTerms, tableCellForColumn, TableWrapper,
 } from '../../base/js/table.js';
 import {
-  deleteRowWithVersion, fetchModalForm, renderModalForm, showFormError,
+  fetchModalForm, renderModalForm, showFormError,
   showCsvImportModal as openCsvImportModal,
 } from '../../base/js/forms.js';
 import {
-  showConfirmModal, wireActions, wireCancelButtons, wirePageSections,
+  wireActions, wireCancelButtons, wirePageSections,
 } from '../../base/js/ui-widgets.js';
 import { canModify } from '../../base/js/roles.js';
 import { fileToBase64, postBlob, postJSON } from '../../base/js/api.js';
@@ -32,7 +32,7 @@ import {
   STATUS, STATUS_CONFLICT, VERSION,
 } from '../../base/js/constants.js';
 import {
-  CLASS_BOSCO_LINK, STATIC_COLS, buildPrelieviColumnDefs,
+  STATIC_COLS, buildPrelieviColumnDefs,
   formatHarvestColumnTotal, harvestColumnTotals,
 } from '../../base/js/prelievi-columns.js';
 import {
@@ -57,7 +57,6 @@ const DELETE_URL = '/api/prelievi/delete/';
 const CSV_EXPORT_URL = '/api/prelievi/export-csv/';
 const CSV_IMPORT_URL = '/api/prelievi/import-csv/';
 const PAGE_PATH = '/prelievi';
-const BOSCO_PATH = '/bosco';
 const DEFAULT_TABLE_SORT = { column: S.COL_DATE, ascending: false };
 
 // Collapsible sections, keyed by the single-char token used in the URL `o`
@@ -176,10 +175,10 @@ function showTableView(data, params) {
     columnDefs: buildPrelieviColumnDefs(data.columns, speciesNames),
     inlineToolbar: true,
     canModify: modify,
+    selectable: true,
     actions: modify ? {
       onAdd: () => showAddForm(),
       onEdit: (rowId) => showEditForm(rowId),
-      onDelete: (rowId) => confirmDelete(rowId),
       onDeleteSelected: rows => confirmDeleteSelection({
         dataId: DATA_ID, rows, columns: data.columns, url: DELETE_URL,
         descriptionColumns: [S.COL_DATE, S.COL_REGION, S.COL_PARCEL, S.COL_CREW],
@@ -200,7 +199,6 @@ function showTableView(data, params) {
 
   const searchInput = el.querySelector('#prelievi-search');
   if (searchInput) table.wireSearchInput(searchInput);
-  sections.i.body?.addEventListener('click', onTableClick);
 
   filterRegionId = p.regionId;
   filterParcelId = p.parcelId;
@@ -221,7 +219,6 @@ function renderHarvestTotalsRow(summaryRow, rows, columns) {
 }
 
 function destroyTable() {
-  if (sections.i.body) sections.i.body.removeEventListener('click', onTableClick);
   if (table) { table.destroy(); table = null; }
   slider = null;
 }
@@ -241,34 +238,6 @@ function onSpeciesUpdate(data) {
   const current = cache.get(DATA_ID);
   if (current) refreshTable(current);
   _updateCharts();
-}
-
-function onTableClick(e) {
-  if (table?.deleteSelectionActive) return;
-  const cell = e.target.closest(`.sortable-table-cell.${CLASS_BOSCO_LINK}`);
-  if (!cell) return;
-  const tr = cell.closest('.sortable-table-row');
-  if (!tr || !table) return;
-  const row = table.rowForElement(tr);
-  const url = boscoUrlForHarvestRow(row, cache.get(DATA_ID)?.columns || []);
-  if (!url) return;
-  e.preventDefault();
-  router.navigate(url);
-}
-
-export function boscoUrlForHarvestRow(row, columns) {
-  if (!row || !columns) return null;
-  const regionIdx = columns.indexOf(COL_REGION_ID);
-  const parcelIdx = columns.indexOf(COL_PARCEL_ID);
-  if (regionIdx < 0 || parcelIdx < 0) return null;
-  const regionId = positiveInt(row[regionIdx]);
-  const parcelId = positiveInt(row[parcelIdx]);
-  if (regionId == null || parcelId == null) return null;
-  const params = new URLSearchParams();
-  params.set('c', regionId);
-  params.set('v', '1');
-  params.set('pa', parcelId);
-  return `${BOSCO_PATH}?${params.toString()}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -941,21 +910,6 @@ function wire100Buttons(form) {
       input.value = input.name === target ? '100' : '0';
     }
   });
-}
-
-// ---------------------------------------------------------------------------
-// Delete
-// ---------------------------------------------------------------------------
-
-function confirmDelete(rowId) {
-  showConfirmModal(S.DELETE_CONFIRM, () => deleteRowWithVersion(DATA_ID, rowId, DELETE_URL, {
-    confirmMessage: null,
-    onSuccess: (data) => {
-      cache.applyResponseChanges(data);
-      if (table) table.setData(cache.get(DATA_ID));
-    },
-    onConflict: () => { if (table) table.setData(cache.get(DATA_ID)); },
-  }));
 }
 
 // ---------------------------------------------------------------------------

@@ -688,10 +688,8 @@ eq(detail.opts.speciesNames, ['Abete bianco', 'Faggio'],
 const selectedRow=document.createElement('tr');
 selectedRow.className='sortable-table-row';selectedRow.dataset.index='0';
 contentEl.querySelector('[data-target="trees-table-host"] .table-scroll').appendChild(selectedRow);
-selectedRow.click();
-const editIcon=contentEl.querySelector('.table-selection-edit');
 fetches.length = 0;
-await editIcon.click();
+await selectedRow.click();
 await flushAsyncWork();
 eq(fetches, ['/api/campionamenti/tree/form/201/'],
    'selected-tree edit fetches the edit form for its tree-sample row_id');
@@ -701,7 +699,7 @@ eq(modalEl.querySelector('form'), null,
 payloads.set('/api/campionamenti/tree/form/201/', {
   html: '<form data-test-tree-row-id="201"></form>',
 });
-await editIcon.click();
+await selectedRow.click();
 await flushAsyncWork();
 eq(modalEl.querySelector('[name="row_id"]').value, '201',
    'selected-tree edit accepts a form carrying the requested row_id');

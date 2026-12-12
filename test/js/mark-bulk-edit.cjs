@@ -19,9 +19,9 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     const rows = table.locator('.sortable-table-row');
     const submit = table.locator('.table-selection-edit');
     const form = page.locator('.tree-bulk-edit');
-    await rows.first().click();
+    await rows.first().locator('.table-delete-checkbox').check();
     await table.locator('[data-action=next]').click();
-    await rows.first().click();
+    await rows.first().locator('.table-delete-checkbox').check();
     await submit.click();
     await form.waitFor();
     const labels = await form.locator('.form-group > label').evaluateAll(nodes => nodes.map(label => {
@@ -48,8 +48,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     assert.equal(requests[0].rows.length, 2);
     assert.ok(requests[0].rows.every(row => Number.isInteger(row.version)));
     assert.equal(await rows.first().getByText('Corretto', {exact: true}).count(), 1, 'Patched rows stay on the same page');
-    await rows.nth(0).click();
-    await rows.nth(1).click();
+    await rows.nth(0).locator('.table-delete-checkbox').check();
+    await rows.nth(1).locator('.table-delete-checkbox').check();
     await submit.click();
     assert.equal(await form.getByRole('textbox', {name: 'Operatore', exact: true}).isDisabled(), true);
     await form.getByRole('checkbox', {name: 'Gruppo', exact: true}).check();
@@ -94,8 +94,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       }
     }
     // A concurrent edit patches the table, but the reviewed batch cannot be silently retried.
-    await rows.first().click();
-    await rows.nth(1).click();
+    await rows.first().locator('.table-delete-checkbox').check();
+    await rows.nth(1).locator('.table-delete-checkbox').check();
     await submit.click();
     await form.getByRole('checkbox', {name: 'Operatore', exact: true}).check();
     await form.getByRole('textbox', {name: 'Operatore', exact: true}).fill('Retry');

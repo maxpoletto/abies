@@ -6,11 +6,12 @@
  * diverged.  Run: node prelievi-columns.test.mjs  (also via `make test-js`).
  */
 import {
-  CLASS_BOSCO_LINK, buildPrelieviColumnDefs, formatHarvestColumnTotal,
+  CLASS_BOSCO_LINK, boscoUrlForHarvestRow, buildPrelieviColumnDefs, formatHarvestColumnTotal,
   harvestColumnTotals, harvestTotalColumns,
 } from './prelievi-columns.js';
 import * as S from './strings.js';
-import { VERSION } from './constants.js';
+import { COL_PARCEL_ID, COL_REGION_ID, VERSION } from './constants.js';
+import { Element, installDOM } from '../../../../../test/js-dom.mjs';
 
 let pass = 0;
 const failures = [];
@@ -80,6 +81,24 @@ eq(formatHarvestColumnTotal(S.COL_VOLUME_M3, 1.25), '1,25',
    'volume footer total has two decimals and no unit suffix');
 eq(formatHarvestColumnTotal(TRACTOR, 0), '0,0',
    'dynamic footer total retains explicit zero');
+
+// Parcel navigation uses real links so table row actions can ignore them.
+installDOM();
+const linkColumns = ['row_id', COL_REGION_ID, COL_PARCEL_ID, S.COL_PARCEL];
+const linkRow = [7, 12, 44, '<parcel>'];
+const linkDefs = buildPrelieviColumnDefs(linkColumns);
+const cell = new Element('td');
+linkDefs[S.COL_PARCEL].renderCell(cell, linkRow[3], linkRow);
+eq(cell.querySelector('a').href, '/bosco?c=12&v=1&pa=44', 'parcel link uses stable IDs');
+eq(cell.querySelector('a').textContent, '<parcel>', 'parcel names are text, not markup');
+for (const ids of [[null,44], [12,0], [12,-1], [12,1.5], ['bad',44]]) {
+  const plain = new Element('td'), row = [7, ...ids, 'X'];
+  linkDefs[S.COL_PARCEL].renderCell(plain, row[3], row);
+  eq(plain.querySelector('a'), null, 'invalid stable IDs do not create a link');
+  eq(plain.textContent, 'X', 'unlinked parcel names remain readable');
+  eq(boscoUrlForHarvestRow(row,linkColumns), null, 'invalid URL rejected');
+}
+eq(boscoUrlForHarvestRow(linkRow,[]), null, 'missing ID columns rejected');
 
 console.log(`${pass} passed, ${failures.length} failed`);
 for (const f of failures) console.error('  FAIL ' + f);

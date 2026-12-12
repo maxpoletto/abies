@@ -639,6 +639,7 @@ const { TableWrapper } = await import('./table.js');
       onClick: (rowId, row) => calls.push(['mode', rowId, row[1]]),
     }],
   };
+  wrapper.onRowClick = wrapper.actions.onEdit;
   const rowEl = { dataset: { index: '0' } };
   const target = (matches = {}) => ({
     closest: (selector) => matches[selector] || (selector === '.sortable-table-row' ? rowEl : null),

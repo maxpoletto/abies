@@ -112,10 +112,9 @@ modification:
 
 - Tables that allow row addition have a `+ Nuovo X` action at the right of
   their search/pagination controls, after export and import.
-- Tables that allow row editing have a "pencil" icon on the right of each row,
-  except tree tables, which use persistent selection as described below.
-- Tables that allow row deletion also have a "garbage can" icon on the right,
-  with the same tree-table exception.
+- Harvest, intervention and tree tables use checkboxes for selection and row
+  clicks for the ordinary single-record action, as described below.
+- Settings and reference tables can expose individual pencil/trash actions.
 
 ### Updating displayed tables
 
@@ -131,97 +130,88 @@ updates. Its returned disposer belongs to the table/page lifecycle. A digest
 invalidation waits for the controller's reload; it is not displayed as an empty
 table. Successful writes, conflicts and background reads use this same path.
 
-### Multi-row deletion
+### Table selection and row actions
 
-Harvest records and harvest-plan interventions enter selection mode before
-deletion. Tree tables use the persistent selection described below. A neutral trash-can **button in the
-header**, aligned with the row trash icons, enters selection mode. Its tooltip
-and accessible name are `Seleziona elementi da eliminare`; entering this mode
-does not delete anything.
-
-In selection mode the row action icons are replaced by individual checkboxes.
-Header buttons, row action icons and checkboxes share fixed control geometry
-and equal action-cell horizontal padding at desktop and mobile widths.
-Switching between trash, cancel and checkbox controls preserves header and row
-heights. Page-specific header wrapping applies only to data columns;
-the shared table styles own action-column alignment.
-Clicking a row toggles its checkbox rather than opening its edit/detail view or
-following a parcel link. The header contains a tri-state checkbox aligned with
-the row checkboxes and a cancel icon named `Annulla selezione`. The checkbox is
-unchecked when none are selected, mixed when some are selected, and checked
-when all selectable rows matching the current filters are selected, across
-every page. Clicking an unchecked or mixed checkbox selects all those rows;
-clicking a checked checkbox clears selection. With no selectable rows it is
-disabled; cancel remains available. The table controls show a red
-`Elimina selezionati (N)` button, disabled until at least one row is selected,
-with no separate selected-count label.
-When there is room on one line, these controls align with Esporta/Aggiungi
-without changing the toolbar height. The wrapper always places them in its
-existing pagination/action row, including when search/export live in an
-external page filter bar. Balanced start/end slots keep pagination centered
-when space permits; the action slot reserves a normal button's height even
-before selection mode starts. At narrow widths the shared row can wrap.
-
-Selection follows record IDs through sorting and pagination. Shift-clicking a
-row or its checkbox selects the inclusive range from the last clicked row in
-the current sorted, filtered order, including intermediate pages. Shift-clicking
-an already selected row deselects that range. Other selections are retained,
-and rows unavailable for the action are skipped. Sorting, filter changes,
-select-all/none and cancel reset the range anchor; pagination preserves it.
-
-Typing into search, changing an external filter, or refreshing a selected
-record whose version changed, which was removed, or which no longer matches
-the filter/action clears the selection. An unchanged refresh preserves
-selection; newly arriving rows are not silently
-selected. Selection is local to the table instance and is discarded when that
-table is destroyed.
-
-The delete button opens one confirmation listing the selected records, their
-identifying fields and IDs. The reviewed versions are captured before the
-confirmation opens. Canceling keeps the selection; successful deletion exits
-selection mode. Row checkboxes, the header checkbox/cancel and the delete
-button are unavailable while confirmation/submission is pending. A server rejection keeps
-all rows and permits adjusting the selection. When the table receives an
-updated record whose version changed, it clears the stale selection.
-
-Callers that reapply external filters during URL synchronization pass a stable
-configuration key to `setExternalFilter(predicate, key)`. Reapplying the same
-configuration preserves selection, including when only sorting changes.
-Changing a digest's column schema also clears selection.
-
-`TableWrapper.actions.onDeleteSelected(rows)` opts a table into this behavior.
-It returns a promise resolving to true only after successful deletion.
-`table-delete.js` provides the localized confirmation and uses the shared
-versioned-delete request handling in `forms.js`. Plan/survey deletion retains
-its separate export safeguards.
-
-### Tree-table selection
-
-Marked-tree and sampled-tree tables use persistent checkboxes instead of row
-pencil/trash icons. Readers can select rows for inspection too. Clicking a row
-or its checkbox toggles selection; links and other interactive cells retain
-their own behavior. Selected rows highlight corresponding trees or sample
-areas with orange halos. Selection changes neither filtering nor map framing.
+Harvest records, harvest-plan interventions, marked trees and sampled trees
+have persistent, initially unchecked checkboxes. Selection is controlled by the
+checkboxes, independently of ordinary row actions. Clicking elsewhere on a row
+opens its single-record edit form; intervention rows open their detail page.
+The row action preserves the checked selection, even when the clicked record
+is already checked. Links and other interactive cells retain their own actions.
+Readers can select records for inspection and open intervention details, but
+cannot edit or delete records.
 
 With checked rows, the toolbar shows the selected count, **Raggruppa**,
-**Annulla**, and the permitted **Modifica** and **Elimina** actions.
-One selected row opens its ordinary edit form; several rows open the bulk
-form. Every deletion opens the shared confirmation. Canceling a form keeps
-selection; successful writes clear it. The existing version checks and busy
-control locking also apply to this workflow.
+**Modifica**, **Elimina** and **Annulla**, subject to write permissions.
+**Modifica** opens the ordinary form for one checked record. For a plan
+intervention this is the metadata form, while a row click opens its full details.
+Several checked trees open the bulk-edit form. Harvests and interventions do
+not support bulk editing: **Modifica** remains visible and disabled, with the
+tooltip **La modifica multipla non è disponibile.**
 
-The selection-action buttons share the same minimum width. **Raggruppa** has
-the tooltip **Mostra prima gli elementi selezionati**. It groups checked rows
-first and opens page 1, preserving the column sort within each group. It does
-not change totals, charts, exports
-or map contents. Header select-all and Shift-click cover the complete filtered
-dataset across pages. Typing or changing an external filter immediately clears
-selection without an explanatory notice; sorting, pagination and unchanged
-data refreshes preserve it.
+The selection buttons have the same minimum width. **Raggruppa**, with tooltip
+**Mostra prima gli elementi selezionati**, groups checked rows first and opens
+page 1, preserving the column sort within each group. It changes neither
+filters nor totals, charts, exports or map contents. **Annulla** clears the
+selection. Canceling an edit form preserves selection. Saving a changed checked
+record invalidates the selection through its updated version; editing an
+unchecked record preserves the checked set.
 
-`TableWrapper` opts into this mode with `selectable: true`. Its
+The header contains a tri-state checkbox aligned with the row checkboxes. It
+selects all filtered rows across every page, or clears them if all are checked.
+It is disabled when no rows match. Shift-clicking a row checkbox selects the
+inclusive range from the last clicked checkbox in sorted, filtered order,
+including intermediate pages. Shift-clicking a checked box deselects the range.
+Sorting and filter changes reset the range anchor; pagination preserves it.
+Header and row controls have the same geometry on desktop and mobile. Selection
+controls occupy the existing pagination/action row, which can wrap on narrow
+screens; they do not insert a separate block above the table.
+
+Typing into search or changing an external filter clears selection immediately.
+An unchanged refresh preserves it; any changed or missing checked record clears
+the entire selection. New rows are not silently selected. Schema changes also
+clear selection. Callers that reapply an external filter during URL
+synchronization pass a stable configuration key to
+`setExternalFilter(predicate, key)`.
+
+Selection is kept in memory. Intervention calendars save their table state
+before navigating to details. Returning first refreshes the intervention digest,
+then restores pagination, grouping and checked rows within the same sort/filter
+context. Every checked ID and version must still match; a changed or missing
+record, or a failed freshness request, prevents restoring the checked set.
+Leaving the page discards this saved state.
+
+`TableWrapper` enables persistent selection with `selectable: true`; batch
+action callbacks also enable it for writers. `onRowClick(id, row)` defines the
+ordinary row action, defaulting to the permitted `actions.onEdit` callback.
+`getViewState()` and `restoreViewState(state)` provide the version-checked
+calendar restoration described above.
+
+### Multi-row deletion
+
+**Elimina** always opens one confirmation listing the checked records, their
+identifying fields and IDs. The reviewed versions are captured before the
+confirmation opens. Canceling preserves selection; successful deletion clears
+it. Checkboxes, selection actions and row actions are unavailable while
+confirmation or submission is pending. A server rejection leaves all records
+in place and permits adjusting the selection, unless a returned version change
+has invalidated it.
+
+`TableWrapper.actions.onDeleteSelected(rows)` returns a promise resolving to
+true only after successful deletion. `table-delete.js` supplies the localized
+confirmation and the versioned request handling in `forms.js`. Plan, grid and
+survey deletion retain their separate export safeguards.
+
+### Tree-table maps
+
+Map tree clicks toggle the same checkbox selection without opening a form.
+Checked trees, or their plot centers in structured surveys, have orange halos.
+Selection changes neither filtering nor map framing. Tree tooltips show the
+table fields using shared labels and numeric formatting. Structured plot clicks
+apply the plot filter, shown separately in blue, and clear checked trees.
+
 `onSelectionChange(rows)`, `getSelectedRows()` and `toggleSelection(rowId)`
-connect the same selection state to maps. Map clicks cannot select rows outside
+connect the same table selection to maps. Map clicks cannot select rows outside
 the current filter. Both tree domains use `tree-bulk-edit.js` and the shared
 recalculation form fields.
 
@@ -247,19 +237,13 @@ read-only table or `empty=1` for an empty writer table. Run each context at a
 1600 CSS-pixel desktop width and a 390 CSS-pixel phone width, using the browser's
 responsive viewport controls when needed.
 
-After fonts load and the browser paints, the fixture toggles selection and
-checks action-column alignment, equal trash/cancel dimensions, stable header
-and data-row heights, accumulated row positions, table width, uniform 14px
-button text, and zero horizontal control padding. At wide
-widths (1400 CSS pixels or more), it also checks the table's top position,
-action-button alignment, matching action edges above/below the workspace,
-nonoverlapping controls, and the export/import/new button order. Phone layouts
-may wrap toolbar controls; their row-height checks compare positions within
-the table so legitimate toolbar wrapping is separate
-from unintended data-row growth. Header and row checkboxes must align; cancel
-keeps the trash slot. The fixture also checks native checkbox Shift-click,
-tri-state behavior, selection across pages, and the absence of a duplicate count
-label. Cancel must restore the original position.
+After fonts load and the browser paints, the fixture checks checkbox alignment,
+stable header and row heights, proportional column widths, uniform button
+sizes, zero horizontal control padding and the export/import/new button order.
+It also checks native checkbox Shift-click, tri-state selection across pages,
+independent row actions, reader permissions and disabled multi-edit tooltips.
+Wide contexts compare action edges above and below the workspace. Phone
+contexts allow toolbar wrapping while retaining row geometry.
 
 The page reports PASS or the measured failures, with a tolerance of 0.25 CSS
 pixels. `window.layoutFixtureResult` exposes the same structured result for

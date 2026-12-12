@@ -86,14 +86,17 @@ in the headers. VDP is an identifier and is not summed.
 
 ### Multi-row deletion
 
-The trash can in the action-column header enters selection mode. Check rows
-individually across pages, then use `Elimina selezionati (N)` to review and
-confirm the deletion. The header cancel icon exits selection mode. Search and
-year/parcel filter changes clear selection; sorting and pagination preserve it.
-Row editing and parcel navigation are suspended while selecting. Selection
-controls occupy the existing table pagination/action row; they do not insert a
-new block above the table. Search and the year slider remain in the page-wide
-filter bar; export, import and create stay in the table action row.
+Each row has a checkbox. Clicking elsewhere on a row opens that harvest's edit
+form without changing the checked selection. Parcel links still navigate to
+Bosco. With one checked row, **Modifica** edits it; with several checked rows,
+**Modifica** is disabled with an explanatory tooltip. **Elimina** always opens
+the shared confirmation. **Raggruppa** groups checked rows first; **Annulla**
+clears selection. Search and year/parcel filter changes clear selection;
+sorting and pagination preserve it.
+
+Selection controls occupy the existing pagination/action row. Search and the
+year slider remain in the page-wide filter bar; export, import and create stay
+in the table action row.
 
 The server checks every selected harvest's version, deletes the entire batch
 atomically and returns updated intervention totals. The table totals and any

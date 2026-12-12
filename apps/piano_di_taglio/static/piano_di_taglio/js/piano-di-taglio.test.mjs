@@ -1043,36 +1043,15 @@ async function finish() {
   const calendarTable = contentEl.querySelector('[data-target="table-f"] .table-scroll');
   const activeItemRow = el('tr', { className: 'sortable-table-row' });
   activeItemRow.dataset.index = '0';
-  const deleteItem = el('span', { className: 'action-icon action-delete' });
-  activeItemRow.appendChild(deleteItem);
+  const checkbox = el('input', { className: 'table-delete-checkbox', type: 'checkbox' });
+  activeItemRow.appendChild(checkbox);
   calendarTable.appendChild(activeItemRow);
-
-  const itemCheckUrl = '/api/piano-di-taglio/item/delete/1/';
-  deletionChecks.set(itemCheckUrl, {
-    status: 400,
-    data: { [MESSAGE]: 'Elimina prima martellate e prelievi associati.' },
-  });
-  deleteItem.click();
-  await flushAsyncWork();
-  eq(
-    modalEl.querySelector('.modal-error')?.textContent,
-    'Elimina prima martellate e prelievi associati.',
-    'blocked item deletion explains dependencies before confirmation',
-  );
-  check(!modalEl.querySelector('[data-action="delete"]'),
-        'blocked item deletion does not offer a destructive confirmation');
-  modalEl.querySelector('.form-actions')?.children[0]?.click();
-
-  deletionChecks.set(itemCheckUrl, { status: 200, data: {} });
-  deleteItem.click();
-  await flushAsyncWork();
-  eq(
-    modalEl.querySelector('[data-field="title"]')?.textContent,
-    S.DELETE_ITEM_TITLE,
-    'eligible advanced item enters the standard confirmation flow',
-  );
-  check(Boolean(modalEl.querySelector('[data-action="delete"]')),
-        'advanced items remain deletable after their marks and harvests are removed');
+  checkbox.click();
+  contentEl.querySelector('[data-target="table-f"] .table-selection-delete').click();
+  check(Boolean(modalEl.querySelector('[data-action="confirm"]')),
+    'calendar deletion uses the shared versioned selection confirmation');
+  check(!modalEl.querySelector('[data-action="export"]'),
+    'intervention deletion does not force a calendar export');
   modalEl.querySelector('[data-action="cancel"]')?.click();
   await finish();
   document.body.dataset.role = previousRole;
@@ -1323,7 +1302,6 @@ async function finish() {
   row.dataset.index = '0';
   tableEl.appendChild(row);
   row.click();
-  contentEl.querySelector('.table-selection-edit').click();
   await flushAsyncWork();
 
   const markFormUrls = fetchUrls
@@ -1351,7 +1329,7 @@ async function finish() {
   const row = el('tr', { className: 'sortable-table-row' });
   row.dataset.index = '0';
   tableEl.appendChild(row);
-  row.click();
+  row.appendChild(el('input', {className:'table-delete-checkbox', type:'checkbox'})).click();
   contentEl.querySelector('.table-selection-delete').click();
 
   eq(browserConfirmCalls, 0, 'mark delete does not call the browser confirm');
@@ -1647,7 +1625,7 @@ async function finish() {
   const row = el('tr', { className: 'sortable-table-row' });
   row.dataset.index = '0';
   tableEl.appendChild(row);
-  row.click();
+  row.appendChild(el('input', {className:'table-delete-checkbox', type:'checkbox'})).click();
   contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click();
   await flushSeveral(6);
@@ -1739,7 +1717,7 @@ async function finish() {
   const tableEl = contentEl.querySelector('.table-scroll');
   for (const index of [0, 27]) {
     const row = el('tr', { className: 'sortable-table-row', dataset: { index: String(index) } });
-    tableEl.appendChild(row); row.click();
+    tableEl.appendChild(row); row.appendChild(el('input', {className:'table-delete-checkbox', type:'checkbox'})).click();
   }
   contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click();
@@ -1775,7 +1753,7 @@ async function finish() {
     patches: [{ data_id: 'mark_trees_11', row_id: 1101, record: updated.rows[0] }] } };
   const tableEl = contentEl.querySelector('.table-scroll');
   const row = el('tr', { className: 'sortable-table-row', dataset: { index: '0' } });
-  tableEl.appendChild(row); row.click();
+  tableEl.appendChild(row); row.appendChild(el('input', {className:'table-delete-checkbox', type:'checkbox'})).click();
   contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click(); await flushSeveral(6);
   check(tableInstances.at(-1) === table && contentEl.querySelector('.pdt-item-card') === card,

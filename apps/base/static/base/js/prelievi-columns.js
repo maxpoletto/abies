@@ -11,6 +11,7 @@ import { fmtInt, fmtDecimal1, fmtDecimal1BlankZero, fmtDecimal2 }
 import * as S from './strings.js';
 import { COL_PARCEL_ID, COL_REGION_ID, ROW_ID, VERSION } from './constants.js';
 import { columnSearchTerm } from './table.js';
+import { navigate } from './router.js';
 
 export const CLASS_BOSCO_LINK = 'col-link-bosco';
 
@@ -83,7 +84,22 @@ export function buildPrelieviColumnDefs(columns, speciesNames = []) {
       continue;
     }
     if (STATIC_COLS[name]) {
-      defs[name] = STATIC_COLS[name];
+      defs[name] = name === S.COL_PARCEL ? {
+        ...STATIC_COLS[name],
+        renderCell: (cell, value, row) => {
+          const url = boscoUrlForHarvestRow(row, columns);
+          if (!url) { cell.textContent = value ?? ''; return; }
+          const link = document.createElement('a');
+          link.href = url;
+          link.textContent = value;
+          link.addEventListener('click', event => {
+            if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            navigate(url);
+          });
+          cell.appendChild(link);
+        },
+      } : STATIC_COLS[name];
       continue;
     }
     // Dynamic quintal column.  Prefer the species digest when available;
@@ -101,4 +117,14 @@ export function buildPrelieviColumnDefs(columns, speciesNames = []) {
     };
   }
   return defs;
+}
+
+/** Stable parcel IDs keep Bosco links independent of display names. */
+export function boscoUrlForHarvestRow(row, columns) {
+  if (!row || !columns) return null;
+  const regionId = Number(row[columns.indexOf(COL_REGION_ID)]);
+  const parcelId = Number(row[columns.indexOf(COL_PARCEL_ID)]);
+  if (!Number.isInteger(regionId) || regionId <= 0 || !Number.isInteger(parcelId) || parcelId <= 0) return null;
+  const params = new URLSearchParams({c: regionId, v: '1', pa: parcelId});
+  return `/bosco?${params}`;
 }

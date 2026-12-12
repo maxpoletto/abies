@@ -504,8 +504,9 @@ before the delete button is enabled.
 
 Deleting `tree_sample` rows leaves both their `sample` and underlying `tree`
 rows intact. Persistent checkboxes select measurements for editing or deletion.
-Rows and map points share selection; structured surveys highlight the
-corresponding plots. **Raggruppa** groups checked rows across pages
+Checkboxes and map tree points share selection; structured surveys highlight
+the corresponding plots. Clicking elsewhere on a tree row opens its single edit
+form, preserving checked rows even when editing an unchecked tree. **Raggruppa** groups checked rows across pages
 without changing the filter. **Modifica** opens the usual form for one row or
 the recalculation form for several rows. **Elimina** opens a confirmation
 listing every selected measurement. Search and area-filter changes clear
