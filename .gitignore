@@ -16,6 +16,9 @@ apps/base/static/base/img/brand-logo.png
 apps/base/static/base/img/brand-favicon.gif
 apps/ipso/static/ipso/pwa/img/brand-logo.gif
 
+# Local Git worktrees
+/.worktrees/
+
 # IDE
 .vscode/
 .claude/
@@ -31,7 +34,5 @@ apps/*/templates/**/*.html
 !apps/*/templates/**/*_en.html
 
 # Real per-instance env files (the .example versions are the templates).
-compose/.env.prod
-compose/.env.dev
-compose/.env.local
-.env.satellite
+.env.*
+!.env.*.example

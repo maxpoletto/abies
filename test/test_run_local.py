@@ -36,6 +36,20 @@ def test_local_setup_and_start_preserve_the_database(target, commands):
     assert 'bin/load-canonical-data' not in plan
 
 
+def test_manual_satellite_build_loads_its_own_environment(tmp_path):
+    compose = tmp_path / 'compose'
+    compose.mkdir()
+    (compose / '.env.satellite').write_text('CDSE_CLIENT_ID=standalone\n')
+    (tmp_path / 'manage.py').write_text(
+        "import os\nprint(os.environ.get('CDSE_CLIENT_ID'))\n"
+    )
+    result = subprocess.run(
+        ['make', '-s', '-f', ROOT / 'Makefile', 'satellite', f'PYTHON={sys.executable}'],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    )
+    assert result.stdout.strip() == 'standalone'
+
+
 def test_reset_local_explicitly_reloads_canonical_data():
     plan = make_plan('reset-local')
     assert 'rm -f data/db.sqlite3' in plan

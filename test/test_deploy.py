@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'bin' / 'deploy'
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / 'bin' / 'deploy'
 BUILD_STOP = 73
 
 
@@ -38,14 +39,14 @@ class DeployGitRemoteTests(unittest.TestCase):
             git(upstream, 'config', 'user.name', 'Deploy Test')
             git(upstream, 'config', 'user.email', 'deploy@example.invalid')
             git(upstream, 'config', 'commit.gpgsign', 'false')
-            app = upstream / 'abies'
-            (app / 'bin').mkdir(parents=True)
-            (app / 'compose').mkdir()
-            (app / 'compose' / '.gitignore').write_text('.env.*\n')
-            branding = app / 'bin' / 'sync-branding'
+            (upstream / '.gitignore').write_text((ROOT / '.gitignore').read_text())
+            (upstream / 'bin').mkdir()
+            (upstream / 'compose').mkdir()
+            (upstream / 'compose' / '.env.prod.example').touch()
+            branding = upstream / 'bin' / 'sync-branding'
             branding.write_text('#!/usr/bin/env bash\nexit 0\n')
             branding.chmod(0o755)
-            marker = app / 'release.txt'
+            marker = upstream / 'release.txt'
             marker.write_text('original checkout')
             git(upstream, 'add', '.')
             git(upstream, 'commit', '-m', 'Initial application')
@@ -57,8 +58,11 @@ class DeployGitRemoteTests(unittest.TestCase):
             git(upstream, 'commit', '-am', 'Release application')
             git(upstream, '-c', 'tag.gpgsign=false', 'tag', '-a',
                 'abies-test-release', '-m', 'Test release')
-            local_app = checkout / 'abies'
-            (local_app / 'compose' / '.env.prod').write_text('ABIES_INSTANCE=prod\n')
+            # Local settings and nested worktrees must leave the checkout clean.
+            (checkout / 'compose' / '.env.prod').write_text('ABIES_INSTANCE=prod\n')
+            (checkout / 'compose' / '.env.satellite').touch()
+            (checkout / '.worktrees' / 'map').mkdir(parents=True)
+            (checkout / '.worktrees' / 'map' / 'manage.py').touch()
 
             # Stop at the first build command, before any deployment operation.
             fake_bin = root / 'bin'
@@ -72,6 +76,7 @@ class DeployGitRemoteTests(unittest.TestCase):
                     'print(json.dumps({'
                     '"args": sys.argv[1:], '
                     '"version": os.environ.get("ABIES_VERSION"), '
+                    '"env": pathlib.Path("compose/.env.prod").read_text(), '
                     '"source": pathlib.Path("release.txt").read_text()})); '
                     f'sys.exit({BUILD_STOP})'
                 ) + ' "$@"\n'
@@ -84,7 +89,7 @@ class DeployGitRemoteTests(unittest.TestCase):
 
             result = subprocess.run(
                 ['bash', str(SCRIPT), 'prod', 'abies-test-release'],
-                cwd=local_app, env=env, capture_output=True, text=True,
+                cwd=checkout, env=env, capture_output=True, text=True,
             )
 
             self.assertEqual(result.returncode, BUILD_STOP, result.stderr)
@@ -92,4 +97,5 @@ class DeployGitRemoteTests(unittest.TestCase):
             self.assertEqual(build['args'][-1], 'build')
             self.assertEqual(build['version'], 'abies-test-release')
             self.assertEqual(build['source'], 'fetched release')
+            self.assertEqual(build['env'], 'ABIES_INSTANCE=prod\n')
             self.assertNotIn('==> pre-deploy backup', result.stdout)

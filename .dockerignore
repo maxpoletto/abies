@@ -1,6 +1,8 @@
 # VCS + editor cruft
 .git
 .gitignore
+.github/
+.worktrees/
 .vscode
 .claude
 .pytest_cache
@@ -11,6 +13,7 @@
 data/
 staticfiles/
 compose/.env*
+.env.satellite
 
 # Build outputs
 *.pyc
