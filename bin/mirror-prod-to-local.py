@@ -3,10 +3,8 @@
 import argparse
 import os
 import shutil
-import sqlite3
 import subprocess
 import sys
-from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
@@ -27,12 +25,6 @@ trap 'rm -rf "$work"' EXIT
 bin/backup --instance prod --reason sync-local --backup-dir "$work" --no-prune >&2
 cat "$work"/abies-prod-*.tar.gz
 '''
-STREAM_LEGACY_MAP = r'''
-set -eu
-if [ -f /app/data/geo/terreni.geojson ]; then
-  cat /app/data/geo/terreni.geojson
-fi
-'''
 
 
 def fetch_snapshot(remote, work):
@@ -42,21 +34,6 @@ def fetch_snapshot(remote, work):
         subprocess.run([*remote, 'sh', '-c', STREAM_BACKUP], stdout=output, check=True)
     subprocess.run([sys.executable, str(ROOT / 'bin/backup'), '--restore', str(archive),
                     '--dest', str(snapshot)], check=True)
-
-    # Production may still be running a version that serves maps from disk.
-    with closing(sqlite3.connect(snapshot / 'db.sqlite3')) as connection:
-        map_migrated = connection.execute(
-            'SELECT 1 FROM django_migrations WHERE app = ? AND name = ?',
-            ('base', '0035_map_features'),
-        ).fetchone()
-    if not map_migrated:
-        geo = snapshot / 'geo'
-        geo.mkdir()
-        legacy_map = geo / 'terreni.geojson'
-        with legacy_map.open('wb') as output:
-            subprocess.run([*remote, 'sh', '-c', STREAM_LEGACY_MAP], stdout=output, check=True)
-        if not legacy_map.stat().st_size:
-            legacy_map.unlink()
     return snapshot
 
 
@@ -71,12 +48,12 @@ def prepare_database(snapshot, target_db, settings):
     settings.DATABASES['default']['NAME'] = database
     settings.DATA_DIR = snapshot
     settings.DIGEST_DIR = snapshot / 'digests'
-    settings.GEO_DIR = snapshot / 'geo'
     settings.OBSERVATION_MEDIA_DIR = snapshot / 'observation-media'
     settings.IPSO_INBOX_DIR = snapshot / 'ipso-inbox'
     settings.MAP_CONTEXT_DIR = settings.SATELLITE_DIR = None
     settings.TERRAIN_DIR = snapshot / 'terrain'
-    os.environ['ABIES_LEGACY_GEO_DIR'] = str(settings.GEO_DIR)
+    # Never let a migration import a map from the destination checkout.
+    os.environ['ABIES_LEGACY_GEO_DIR'] = ''
     django.setup()
     try:
         call_command('migrate', interactive=False)

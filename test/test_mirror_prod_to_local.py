@@ -7,7 +7,6 @@ import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 
@@ -16,38 +15,26 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'bin/mirror-prod-to-local.py'
 
 
-@pytest.mark.parametrize('legacy_map', [False, True])
-def test_mirror_restores_production_runtime_into_local_checkout(transactional_db, tmp_path, legacy_map):
+@pytest.mark.parametrize('has_map', [False, True])
+def test_mirror_restores_production_runtime_into_local_checkout(transactional_db, tmp_path, has_map):
     from django.contrib.sessions.models import Session
     from django.db import connection
-    from django.db.migrations.executor import MigrationExecutor
     from django.utils import timezone
+
+    from apps.base.models import Eclass, MapFeature, Parcel, Region
 
     source = tmp_path / 'source'
     source.mkdir()
-    executor = MigrationExecutor(connection)
-    latest = executor.loader.graph.leaf_nodes()
-    target = [('base', '0033_refresh_calendar_digest')] if legacy_map else latest
-    try:
-        models = executor.migrate(target).apps
-        region_fields = {} if legacy_map else {'map_key': uuid4()}
-        region = models.get_model('base', 'Region').objects.create(name='Production forest', **region_fields)
-        eclass = models.get_model('base', 'Eclass').objects.create(name='Test class')
-        parcel = models.get_model('base', 'Parcel').objects.create(
-            name='1', region=region, eclass=eclass, area_ha=3,
-        )
-        Session.objects.create(session_key='prod-session', expire_date=timezone.now())
-        with closing(sqlite3.connect(source / 'db.sqlite3')) as production:
-            connection.connection.backup(production)
-    finally:
-        if legacy_map:
-            MigrationExecutor(connection).migrate(latest)
-
+    region = Region.objects.create(name='Production forest')
+    eclass = Eclass.objects.create(name='Test class')
+    parcel = Parcel.objects.create(name='1', region=region, eclass=eclass, area_ha=3)
     geometry = {'type': 'Polygon', 'coordinates': [[[16, 38], [16.01, 38], [16, 38.01], [16, 38]]]}
-    map_file = tmp_path / 'terreni.geojson'
-    map_file.write_text(json.dumps({'type': 'FeatureCollection', 'features': [{
-        'type': 'Feature', 'geometry': geometry, 'properties': {'layer': 'Production forest', 'name': '1'},
-    }]}))
+    if has_map:
+        MapFeature.objects.create(parcel=parcel, geometry=geometry)
+    Session.objects.create(session_key='prod-session', expire_date=timezone.now())
+    with closing(sqlite3.connect(source / 'db.sqlite3')) as production:
+        connection.connection.backup(production)
+
     for directory, filename in [('ipso-inbox', 'walk.json'), ('observation-media', 'photo.jpg')]:
         (source / directory).mkdir()
         (source / directory / filename).write_text(filename)
@@ -88,7 +75,6 @@ set -eu
 test "$1 $2 $3 $4" = '--context vm-test exec abies-prod'
 case "$7" in
   *'bin/backup --instance prod'*) cat "$TEST_SYNC_ARCHIVE" ;;
-  *'/app/data/geo/terreni.geojson'*) test "$TEST_SYNC_LEGACY" = '1'; cat "$TEST_SYNC_MAP" ;;
   *) exit 2 ;;
 esac
 ''')
@@ -99,8 +85,6 @@ esac
         'PYTHONPATH': str(tmp_path),
         'TEST_SYNC_DATA': str(local),
         'TEST_SYNC_ARCHIVE': str(archive),
-        'TEST_SYNC_LEGACY': str(int(legacy_map)),
-        'TEST_SYNC_MAP': str(map_file),
         'DJANGO_SETTINGS_MODULE': 'sync_settings',
         'ABIES_DOCKER_CONTEXT': 'vm-test',
     })
@@ -110,7 +94,7 @@ esac
         assert database.execute('SELECT COUNT(*) FROM django_session').fetchone() == (0,)
         features = database.execute('SELECT parcel_id, geometry FROM base_mapfeature').fetchall()
         assert [(parcel_id, json.loads(shape)) for parcel_id, shape in features] == (
-            [(parcel.pk, geometry)] if legacy_map else []
+            [(parcel.pk, geometry)] if has_map else []
         )
     assert (local / 'observation-media' / 'photo.jpg').read_text() == 'photo.jpg'
     assert (local / 'ipso-inbox' / 'walk.json').read_text() == 'walk.json'
