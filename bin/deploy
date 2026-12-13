@@ -80,7 +80,7 @@ if [[ -n "$ref" ]]; then
   deploy_version="$(git -C "$repo_root" describe --tags --always "$ref")"
   deploy_root="$(mktemp -d "${TMPDIR:-/tmp}/abies-deploy.XXXXXX")"
   git -C "$repo_root" archive "$ref" | tar -x -C "$deploy_root"
-  app_dir="$deploy_root/abies"
+  app_dir="$deploy_root"
 
   env_src="$source_app_dir/compose/.env.${instance}"
   env_dst="$app_dir/compose/.env.${instance}"
