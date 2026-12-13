@@ -92,7 +92,7 @@ def test_staging_preserves_oriented_wire_dimensions_for_retry_identity(db, parce
 
     assert submit().status_code == 200
     upload = IpsoUpload.objects.get()
-    staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    staged = json.loads((upload.inbox_dir / 'upload.json').read_text())
     photo = staged[RECORDS][0][FIELD_PHOTOS][0]
     assert (photo[FIELD_WIDTH_PX], photo[FIELD_HEIGHT_PX]) == (20, 40)
     retry = submit()
@@ -1087,10 +1087,9 @@ def _stage_upload_direct(settings, tmp_path, payload, csv_text='csv backup'):
     settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
     checksum = ipso_staging.payload_checksum(payload)
     inbox_path = ipso_staging.upload_inbox_path(payload[SESSION][FIELD_SESSION_ID])
-    ipso_staging.write_upload_files(inbox_path, payload, checksum, csv_text)
-    return IpsoUpload.objects.create(
-        **ipso_staging.upload_model_fields(payload, checksum, inbox_path),
-    )
+    upload = IpsoUpload.objects.create(**ipso_staging.upload_model_fields(payload, checksum, inbox_path))
+    ipso_staging.write_upload_files(upload.inbox_dir, payload, checksum, csv_text)
+    return upload
 
 
 def _assert_nonce_saved(user, nonce):
@@ -1136,14 +1135,16 @@ def test_upload_stages_json_and_metadata(db, parcels, species, settings, tmp_pat
     assert upload.mode == IPSO_MODE_MARTELLATE
     assert upload.record_count == 1
     assert upload.record_date == '2026-06-17'
-    assert Path(upload.inbox_path).is_dir()
-    staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    assert body['stored_as'] == upload.inbox_path
+    assert not Path(upload.inbox_path).is_absolute()
+    assert (settings.IPSO_INBOX_DIR / upload.inbox_path).is_dir()
+    staged = json.loads((upload.inbox_dir / 'upload.json').read_text())
     assert staged[RECORDS][0][FIELD_HYPSO_PARAM_SET_ID] is None
     assert staged[RECORDS][0][FIELD_LAT] == 38.51235
     assert staged[RECORDS][0][FIELD_LON] == 16.12346
-    assert (Path(upload.inbox_path) / 'upload.sha256').is_file()
-    assert (Path(upload.inbox_path) / IPSO_UPLOAD_FILE_READY).is_file()
-    assert (Path(upload.inbox_path) / 'export.csv').read_text() == 'csv backup'
+    assert (upload.inbox_dir / 'upload.sha256').is_file()
+    assert (upload.inbox_dir / IPSO_UPLOAD_FILE_READY).is_file()
+    assert (upload.inbox_dir / 'export.csv').read_text() == 'csv backup'
 
 
 @override_settings(IPSO_SECRET='test-token')
@@ -1163,7 +1164,7 @@ def test_upload_stages_sample_mode(db, parcels, species, settings, tmp_path):
     upload = IpsoUpload.objects.get(session_id=session_id)
     assert upload.mode == IPSO_MODE_SAMPLES
     assert upload.state == IpsoUploadState.RECEIVED
-    staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    staged = json.loads((upload.inbox_dir / 'upload.json').read_text())
     assert staged[SESSION][FIELD_MODE] == IPSO_MODE_SAMPLES
     assert staged[RECORDS][0][FIELD_HYPSO_PARAM_SET_ID] is None
     assert staged[RECORDS][0][FIELD_SAMPLE_AREA_ID] == area.id
@@ -1206,7 +1207,7 @@ def test_upload_stages_free_survey_with_number_and_hypso(
     assert resp.status_code == 200, resp.content
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
     assert upload.mode == IPSO_MODE_FREE_SURVEY
-    staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    staged = json.loads((upload.inbox_dir / 'upload.json').read_text())
     row = staged[RECORDS][0]
     assert row[FIELD_NUMBER] == 1
     assert row[FIELD_PRESERVED] is False
@@ -1245,7 +1246,7 @@ def test_upload_stages_observation_photos(db, parcels, settings, tmp_path):
     assert upload.mode == IPSO_MODE_OBSERVATIONS
     assert upload.record_count == 1
     assert upload.category_ids == [category.pk]
-    staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    staged = json.loads((upload.inbox_dir / 'upload.json').read_text())
     photo = staged[RECORDS][0][FIELD_PHOTOS][0]
     assert photo[FIELD_CHECKSUM] == hashlib.sha256(JPEG_BYTES).hexdigest()
     assert photo[FIELD_SIZE_BYTES] == len(JPEG_BYTES)
@@ -1256,7 +1257,7 @@ def test_upload_stages_observation_photos(db, parcels, settings, tmp_path):
     assert photo[FIELD_LON] == 16.12346
     assert photo[FIELD_TAKEN_AT] == '2026-07-31T10:15:30Z'
     staged_photo = (
-        Path(upload.inbox_path) / IPSO_UPLOAD_FILE_PHOTOS_DIR / 'photo-1'
+        upload.inbox_dir / IPSO_UPLOAD_FILE_PHOTOS_DIR / 'photo-1'
     )
     assert staged_photo.read_bytes() == JPEG_BYTES
 
@@ -1395,7 +1396,7 @@ def test_import_observation_upload_creates_observations_and_photos(
         ),
     }).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
-    staged_path = Path(upload.inbox_path) / 'upload.json'
+    staged_path = upload.inbox_dir / 'upload.json'
     staged_bytes = staged_path.read_bytes()
     staged_record = json.loads(staged_bytes)[RECORDS][0]
     fingerprint = ipso_views._observation_import_fingerprint(upload.session_id, staged_record)
@@ -1431,7 +1432,7 @@ def test_import_observation_upload_creates_observations_and_photos(
     assert photo.taken_at == datetime(2026, 7, 31, 10, 15, 30, tzinfo=dt_timezone.utc)
     assert staged_path.read_bytes() == staged_bytes
     assert observation.import_fingerprint == fingerprint
-    assert (Path(upload.inbox_path) / IPSO_UPLOAD_FILE_PHOTOS_DIR / 'photo-1').read_bytes() == source_image
+    assert (upload.inbox_dir / IPSO_UPLOAD_FILE_PHOTOS_DIR / 'photo-1').read_bytes() == source_image
 
 
 @override_settings(IPSO_SECRET='test-token')
@@ -1746,7 +1747,7 @@ def test_upload_duplicate_repairs_staged_files(db, parcels, species, settings, t
     payload = _upload_payload(parcels, species)
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
-    inbox_path = Path(upload.inbox_path)
+    inbox_path = upload.inbox_dir
     (inbox_path / 'upload.json').write_text('{"corrupted": true}\n', encoding='utf-8')
     (inbox_path / 'upload.sha256').unlink()
     (inbox_path / 'export.csv').unlink()
@@ -2071,7 +2072,7 @@ def test_upload_detail_reports_staged_checksum_mismatch(
     settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
     payload = _upload_payload(parcels, species)
     upload = _stage_upload_direct(settings, tmp_path, payload)
-    upload_json = Path(upload.inbox_path) / 'upload.json'
+    upload_json = upload.inbox_dir / 'upload.json'
     staged = json.loads(upload_json.read_text(encoding='utf-8'))
     staged[RECORDS][0][FIELD_NUMBER] = 99
     upload_json.write_text(json.dumps(staged), encoding='utf-8')
@@ -2217,7 +2218,7 @@ def test_writer_cannot_download_delete_or_edit_upload_mode(
     ).status_code == 403
     upload.refresh_from_db()
     assert upload.mode == IPSO_MODE_MARTELLATE
-    assert Path(upload.inbox_path).is_dir()
+    assert upload.inbox_dir.is_dir()
 
 
 @override_settings(IPSO_SECRET='test-token')
@@ -2231,7 +2232,7 @@ def test_admin_updates_upload_mode_and_staged_payload(
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
-    inbox_path = Path(upload.inbox_path)
+    inbox_path = upload.inbox_dir
     original_csv = (inbox_path / 'export.csv').read_text()
 
     nonce = 'ipso-mode-test-nonce'
@@ -2264,7 +2265,7 @@ def test_receipt_failure_preserves_staged_upload(
     payload = _upload_payload(parcels, species)
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
-    inbox_path = Path(upload.inbox_path)
+    inbox_path = upload.inbox_dir
     original_files = {p.name: p.read_bytes() for p in inbox_path.iterdir() if p.is_file()}
     original_mode, original_checksum = upload.mode, upload.checksum
 
@@ -2353,7 +2354,7 @@ def test_admin_cannot_update_mode_with_corrupted_staged_payload(
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
     original_mode = upload.mode
     original_checksum = upload.checksum
-    upload_json = Path(upload.inbox_path) / 'upload.json'
+    upload_json = upload.inbox_dir / 'upload.json'
     upload_json.write_text('{not-json', encoding='utf-8')
 
     resp = admin_client.post(
@@ -2404,7 +2405,7 @@ def test_admin_deletes_staged_upload_record_and_files(
     payload = _upload_payload(parcels, species)
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
-    inbox_path = Path(upload.inbox_path)
+    inbox_path = upload.inbox_dir
 
     nonce = 'ipso-delete-test-nonce'
     with django_capture_on_commit_callbacks(execute=True):
@@ -2759,7 +2760,7 @@ def test_import_reports_staged_payload_file_errors(
     item = _harvest_item(parcels)
     payload = _upload_payload(parcels, species)
     upload = _stage_upload_direct(settings, tmp_path, payload)
-    inbox_path = Path(upload.inbox_path)
+    inbox_path = upload.inbox_dir
     upload_json = inbox_path / 'upload.json'
     if file_state == 'missing_json':
         upload_json.unlink()
@@ -3853,7 +3854,7 @@ def test_paged_point_survey_replays_and_previews_contiguous_segments(settings, t
     payload, err = ipso_views._read_staged_payload(upload)
     assert not err
     assert payload['records'] == fixes
-    assert (Path(upload.inbox_path) / 'export.csv').read_text() == 'prima parte seconda parte'
+    assert (upload.inbox_dir / 'export.csv').read_text() == 'prima parte seconda parte'
     detail = writer_client.get(reverse('ipso-upload-detail', args=[upload.id])).json()
     assert detail['record_count'] == 5
     assert detail['session']['name'] == 'Pista nord'
@@ -3905,7 +3906,7 @@ def test_paged_observations_preserve_photos(settings, tmp_path, parcels, writer_
         assert response.status_code == 200, response.content
     upload = IpsoUpload.objects.get()
     for offset in range(2):
-        assert (Path(upload.inbox_path) / 'photos' / f'photo-{offset}').read_bytes() == JPEG_BYTES
+        assert (upload.inbox_dir / 'photos' / f'photo-{offset}').read_bytes() == JPEG_BYTES
     response = writer_client.post(reverse('ipso-upload-import-observations', args=[upload.id]),
                                   {}, content_type='application/json')
     assert response.status_code == 200, response.content
@@ -3933,7 +3934,7 @@ def send_photo_page(parcels, settings, tmp_path):
 
 
 def _assert_complete_photo_upload(upload):
-    root = Path(upload.inbox_path)
+    root = upload.inbox_dir
     payload, error = ipso_staging.read_staged_payload(upload)
     assert not error
     assert [row[FIELD_CLIENT_RECORD_ID] for row in payload[RECORDS]] == ['0', '1', '2']
@@ -3966,7 +3967,7 @@ def test_pending_categories_protected_from_delete_through_upload(send_photo_page
         IpsoUpload.objects.update(category_ids=None)
     check_protected(S.OBSERVATION_CATEGORY_PENDING)
     if legacy:
-        (Path(upload.inbox_path) / 'upload.json').unlink()
+        (upload.inbox_dir / 'upload.json').unlink()
         check_protected(S.OBSERVATION_CATEGORY_UNVERIFIED)
     assert admin_client.post(reverse('ipso-upload-reject', args=[upload.pk]),
                              {'reason': 'Prova'}, content_type='application/json').status_code == 200
@@ -3998,7 +3999,7 @@ def test_replay_repairs_files_and_preserves_review(send_photo_page, missing, adm
     upload.refresh_from_db()
     original_state = IpsoUpload.objects.values().get()
     history_count = upload.history.count()
-    root = Path(upload.inbox_path)
+    root = upload.inbox_dir
     if missing == 'whole directory':
         shutil.rmtree(root)
     elif missing == 'corrupt JSON':
@@ -4038,7 +4039,7 @@ def test_repair_after_import_keeps_domain_rows_and_import_history(send_photo_pag
     imported = list(Observation.objects.filter(upload_session_id=upload.session_id)
                     .order_by('pk').values_list('pk', flat=True))
     assert len(imported) == 3
-    (Path(upload.inbox_path) / 'photos' / 'photo-2').unlink()
+    (upload.inbox_dir / 'photos' / 'photo-2').unlink()
     for offset in range(3):
         assert send_photo_page(offset).json()['next_offset'] == offset + 1
     upload.refresh_from_db()
@@ -4135,7 +4136,7 @@ def test_expired_repair_and_incomplete_upload_release_temporary_data(send_photo_
     for i in range(3):
         assert send_photo_page(i).status_code == 200
     upload = IpsoUpload.objects.get()
-    (Path(upload.inbox_path) / 'export.csv').unlink()
+    (upload.inbox_dir / 'export.csv').unlink()
     assert send_photo_page(0).json()['recovering']
     abandoned = '90000000-0000-4000-8000-000000000001'
     active = '90000000-0000-4000-8000-000000000002'
@@ -4149,3 +4150,72 @@ def test_expired_repair_and_incomplete_upload_release_temporary_data(send_photo_
     for i in range(3):
         assert send_photo_page(i).json()['next_offset'] == i + 1
     _assert_complete_photo_upload(upload)
+
+
+def test_inbox_follows_mirror_for_download_repair_and_delete(
+        send_photo_page, settings, tmp_path, admin_client, django_capture_on_commit_callbacks):
+    for i in range(3):
+        response = send_photo_page(i)
+        assert response.status_code == 200
+    upload = IpsoUpload.objects.get()
+    original = settings.IPSO_INBOX_DIR
+    relative = next(original.rglob('upload.json')).parent.relative_to(original)
+    assert upload.inbox_path == response.json()['stored_as'] == relative.as_posix()
+    assert relative.name == upload.session_id
+    assert upload.history.get().inbox_path == upload.inbox_path
+
+    settings.IPSO_INBOX_DIR = tmp_path / 'restored'
+    shutil.copytree(original, settings.IPSO_INBOX_DIR)
+    restored = settings.IPSO_INBOX_DIR / relative
+    (restored / 'photos/photo-1').unlink()
+    assert send_photo_page(2).json()['recovering']
+    assert send_photo_page(0).json()['recovering']
+    assert send_photo_page(1).json()['stored_as'] == relative.as_posix()
+    assert (restored / 'photos/photo-1').read_bytes() == JPEG_BYTES
+    shutil.rmtree(original / relative)
+    response = admin_client.get(reverse('ipso-upload-download', args=[upload.pk]))
+    with zipfile.ZipFile(io.BytesIO(_body(response))) as archive:
+        assert archive.read('photos/photo-1') == JPEG_BYTES
+    with django_capture_on_commit_callbacks(execute=True):
+        response = admin_client.post(reverse('ipso-upload-delete', args=[upload.pk]), {}, content_type='application/json')
+    assert response.status_code == 200
+    assert not restored.exists()
+
+
+def test_migrate_mirrored_inbox_preserves_original_month_and_history(db, settings, tmp_path):
+    settings.IPSO_INBOX_DIR = tmp_path / 'local'
+    session = '7bdb19e6-d7c9-412a-958d-e3628d9c4dbe'
+    relative = f'2025/12/{session}'
+    upload = IpsoUpload.objects.create(session_id=session, mode=IPSO_MODE_MARTELLATE, schema_version=1,
+                                      checksum='a' * 64, inbox_path=f'/app/data/ipso-inbox/{relative}')
+    upload.save()
+    original = upload.updated_at
+    migration = importlib.import_module('apps.ipso.migrations.0011_relative_inbox_paths')
+    migration.relative_paths(apps, connection.schema_editor())
+    upload.refresh_from_db()
+    assert upload.inbox_path == relative
+    assert upload.inbox_dir == settings.IPSO_INBOX_DIR / relative
+    assert upload.updated_at == original
+    assert list(upload.history.values_list('inbox_path', flat=True)) == [relative, relative]
+    assert not settings.IPSO_INBOX_DIR.exists()
+    migration.absolute_paths(apps, connection.schema_editor())
+    upload.refresh_from_db()
+    assert upload.inbox_path == str(settings.IPSO_INBOX_DIR / relative)
+    assert upload.history.latest().inbox_path == upload.inbox_path
+    IpsoUpload.objects.filter(pk=upload.pk).update(inbox_path='/app/data/ipso-inbox/2025/12/other')
+    with pytest.raises(ValueError, match='Invalid inbox directory'):
+        migration.relative_paths(apps, connection.schema_editor())
+
+
+@pytest.mark.parametrize('path', ['', '.', '..', '2026/03/..', '2026/03/other', '2026/../session', '/2026/03/session'])
+def test_invalid_inbox_path_never_targets_a_parent_or_another_session(path):
+    with pytest.raises(ValueError):
+        IpsoUpload(session_id='session', inbox_path=path).inbox_dir
+
+
+def test_inbox_rejects_symlinks_to_other_directories(settings, tmp_path):
+    settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
+    settings.IPSO_INBOX_DIR.mkdir()
+    (settings.IPSO_INBOX_DIR / '2026').symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError):
+        IpsoUpload(session_id='session', inbox_path='2026/03/session').inbox_dir

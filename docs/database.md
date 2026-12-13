@@ -158,8 +158,9 @@ run these migrations. See [Ipso integration](ipso-abies.md#server-and-mobile-sto
     persisted when the upload is staged so the import inbox can list historical
     uploads without reopening `upload.json` for every row. `updated_at` is
     refreshed on every state change.
-  - `checksum` is the SHA-256 of the canonical staged JSON. `inbox_path` points
-    to the directory containing `upload.json`, `upload.sha256`, optional
+  - `checksum` is the SHA-256 of the canonical staged JSON. `inbox_path` is
+    `YYYY/MM/<session_id>` relative to the configured Ipso inbox. The directory
+    contains `upload.json`, `upload.sha256`, optional
     `export.csv`, and, for observation uploads with photos, an optional
     `photos/` subdirectory containing staged photo blobs keyed by client photo
     id.

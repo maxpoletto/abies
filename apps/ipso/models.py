@@ -1,5 +1,8 @@
 """Models for Ipso staged uploads."""
 
+import re
+from pathlib import Path
+
 from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
@@ -34,6 +37,18 @@ class IpsoUploadTargetType(models.TextChoices):
     SURVEY = IPSO_TARGET_SURVEY, S.TABLE_SURVEY
     OBSERVATIONS = IPSO_TARGET_OBSERVATIONS, S.IPSO_MODE_OBSERVATIONS_LABEL
     POINT_SET = 'point_set', S.IPSO_MODE_POINTS_LABEL
+
+
+def inbox_directory(inbox_path: str, session_id: str) -> Path:
+    """Resolve a single session under this installation's inbox, including on deletion."""
+    if (not re.fullmatch(r'[0-9]{4}/(?:0[1-9]|1[0-2])/[a-zA-Z0-9-]+', inbox_path)
+            or Path(inbox_path).name != session_id):
+        raise ValueError('Invalid Ipso session path')
+    root = Path(settings.IPSO_INBOX_DIR)
+    directory = root / inbox_path
+    if directory.resolve() != root.resolve() / inbox_path:
+        raise ValueError('Unexpected link in Ipso session path')
+    return directory
 
 
 class IpsoUpload(models.Model):
@@ -78,6 +93,10 @@ class IpsoUpload(models.Model):
 
     class Meta:
         ordering = ['-received_at']
+
+    @property
+    def inbox_dir(self) -> Path:
+        return inbox_directory(self.inbox_path, self.session_id)
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get('update_fields')

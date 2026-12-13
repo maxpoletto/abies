@@ -2,7 +2,6 @@
 import base64
 import json
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from django.test import Client
@@ -195,7 +194,7 @@ def test_export_receipt_is_bound_to_user_and_review(partial_import, reader_user)
 
 def test_partial_import_collects_measurement_problems_on_the_correct_row(partial_import, settings, tmp_path):
     client, upload, _, body, url, model = partial_import
-    payload = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    payload = json.loads((upload.inbox_dir / 'upload.json').read_text())
     payload[RECORDS][1].update(date='bad-date', d_cm=0, h_m=None)
     upload.delete()
     replacement = _stage_upload_direct(settings, tmp_path, payload)
@@ -224,7 +223,7 @@ def test_signed_review_rejects_malformed_token_types(partial_import):
 
 def test_conflicting_group_is_excluded_without_arbitrary_winner(partial_import, settings, tmp_path):
     client, upload, _, body, _, model = partial_import
-    payload = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    payload = json.loads((upload.inbox_dir / 'upload.json').read_text())
     payload[RECORDS][1].update(number=25, h_m='18', h_measured=True)
     upload.delete()
     upload = _stage_upload_direct(settings, tmp_path, payload)
@@ -305,7 +304,7 @@ def test_recovery_of_unnumbered_free_row_requires_explicit_csv_number(
     tree = TreeSample.objects.get(sample__survey=survey)
     assert tree.number == 7
     assert tree.preserved_number == (7 if preserved else None)
-    assert json.loads((Path(upload.inbox_path) / 'upload.json').read_text())[RECORDS][0]['number'] is None
+    assert json.loads((upload.inbox_dir / 'upload.json').read_text())[RECORDS][0]['number'] is None
 
 
 @pytest.mark.parametrize('fields', [
@@ -315,7 +314,7 @@ def test_recovery_of_unnumbered_free_row_requires_explicit_csv_number(
 def test_invalid_position_or_unrepresentable_volume_is_a_row_error(
         partial_import, settings, tmp_path, fields):
     client, upload, _, body, _, model = partial_import
-    payload = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    payload = json.loads((upload.inbox_dir / 'upload.json').read_text())
     payload[RECORDS][1].update(h_m='20', h_measured=True, **fields)
     upload.delete()
     upload = _stage_upload_direct(settings, tmp_path, payload)
@@ -332,7 +331,7 @@ def test_invalid_position_or_unrepresentable_volume_is_a_row_error(
 @pytest.mark.parametrize('partial_import', ['samples', 'free_survey'], indirect=True)
 def test_conflicting_sample_dates_exclude_the_entire_group(partial_import, settings, tmp_path):
     client, upload, _, body, _, model = partial_import
-    payload = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
+    payload = json.loads((upload.inbox_dir / 'upload.json').read_text())
     payload[RECORDS][1].update(h_m='20', date='2026-06-18')
     upload.delete()
     upload = _stage_upload_direct(settings, tmp_path, payload)
@@ -355,7 +354,7 @@ def test_new_conflicting_tree_requires_review_even_without_parent_version_change
     export = _post(client, reverse('ipso-upload-excluded-export', args=[upload.pk]), {
         'review_token': review['review_token'],
     })
-    source = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())[RECORDS][0]
+    source = json.loads((upload.inbox_dir / 'upload.json').read_text())[RECORDS][0]
     other = {'species_id': source['species_id'], 'parcel_id': source['parcel_id'],
              'number': 25, 'd_cm': 42, 'h_m': '22', 'date': source['date'],
              'operator': 'Other entry', 'nonce': 'other-entry'}

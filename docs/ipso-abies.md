@@ -666,7 +666,10 @@ record count, field types, known species/parcels/sample areas/hypsometric sets,
 and mode-specific invariants. Observation uploads also validate category IDs
 and photo checksums. It stages accepted uploads in `IpsoUpload` and writes
 `upload.json`, `upload.sha256`, optional `export.csv`, and optional staged
-photo files under `ABIES_IPSO_INBOX_DIR`.
+photo files under `ABIES_IPSO_INBOX_DIR`. The database and the upload response
+(`stored_as`) use the same relative path, `YYYY/MM/<session_id>`. The date comes
+from receipt of the first page in UTC. After a mirror or restore, Abies opens
+the session under the destination's inbox root.
 
 Uploading does not directly mutate forestry records. It creates a staged inbox
 item. A logged-in Abies user can view upload metadata and previews. Import or

@@ -2,7 +2,6 @@
 
 import json
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from django.core.management import call_command
@@ -62,7 +61,7 @@ def test_stage_marks_uploads_imports_converted_csv(
     assert upload.record_count == 2
     assert upload.record_date == '2026-06-15'
     assert upload.operator == ''
-    upload_dir = Path(upload.inbox_path)
+    upload_dir = upload.inbox_dir
     payload = json.loads((upload_dir / 'upload.json').read_text(encoding='utf-8'))
     assert (upload_dir / 'upload.sha256').is_file()
     assert (upload_dir / 'export.csv').read_text(encoding='utf-8') == csv_text
@@ -119,7 +118,7 @@ def test_stage_marks_uploads_accepts_unknown_height(
 
     upload = IpsoUpload.objects.get()
     payload = json.loads(
-        (Path(upload.inbox_path) / 'upload.json').read_text(encoding='utf-8')
+        (upload.inbox_dir / 'upload.json').read_text(encoding='utf-8')
     )
     assert payload[RECORDS][0]['h_m'] is None
     assert payload[RECORDS][0]['h_measured'] is False
@@ -162,6 +161,6 @@ def test_stage_marks_uploads_accepts_legacy_ipso_species_header(
 
     upload = IpsoUpload.objects.get()
     payload = json.loads(
-        (Path(upload.inbox_path) / 'upload.json').read_text(encoding='utf-8')
+        (upload.inbox_dir / 'upload.json').read_text(encoding='utf-8')
     )
     assert payload[RECORDS][0]['species_id'] == species[0].id

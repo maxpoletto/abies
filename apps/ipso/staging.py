@@ -12,7 +12,6 @@ import zipfile
 from datetime import timezone
 from pathlib import Path
 
-from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone as django_timezone
 
@@ -38,7 +37,7 @@ def payload_checksum(payload: dict) -> str:
 
 
 def read_staged_payload(upload, *, require_ready=False) -> tuple[dict, str]:
-    root = Path(upload.inbox_path)
+    root = upload.inbox_dir
     path = root / IPSO_UPLOAD_FILE_JSON
     try:
         payload = json.loads(path.read_text(encoding='utf-8'))
@@ -72,9 +71,9 @@ def read_staged_payload(upload, *, require_ready=False) -> tuple[dict, str]:
     return payload, ''
 
 
-def upload_inbox_path(session_id: str, received_at=None) -> Path:
+def upload_inbox_path(session_id: str, received_at=None) -> str:
     now = (received_at or django_timezone.now()).astimezone(timezone.utc)
-    return Path(settings.IPSO_INBOX_DIR) / f'{now.year:04d}' / f'{now.month:02d}' / session_id
+    return f'{now:%Y/%m}/{session_id}'
 
 
 def upload_record_date(payload: dict) -> str:
@@ -126,7 +125,7 @@ def region_has_pending_fieldwork(region_id):
         except (OSError, ValueError, TypeError, KeyError, AttributeError, zipfile.BadZipFile):
             return True
     uploads = IpsoUpload.objects.filter(state=IpsoUploadState.RECEIVED)
-    for upload in uploads.only('region_ids', 'point_region_id', 'checksum', 'inbox_path').iterator():
+    for upload in uploads.only('region_ids', 'point_region_id', 'checksum', 'inbox_path', 'session_id').iterator():
         ids = upload.region_ids
         if ids is None and upload.point_region_id is not None:
             ids = [upload.point_region_id]
@@ -148,7 +147,7 @@ def pending_observation_categories():
     ids = set()
     pending = IpsoUploadPage.objects.filter(upload__isnull=True).only('category_ids')
     received = IpsoUpload.objects.filter(state=IpsoUploadState.RECEIVED).only(
-        'mode', 'category_ids', 'checksum', 'inbox_path')
+        'mode', 'category_ids', 'checksum', 'inbox_path', 'session_id')
     try:
         for page in pending.iterator():
             if page.category_ids is None:  # A receipt from before the index was introduced.
@@ -169,7 +168,7 @@ def pending_observation_categories():
     return ids
 
 
-def upload_model_fields(payload: dict, checksum: str, inbox_path: Path) -> dict:
+def upload_model_fields(payload: dict, checksum: str, inbox_path: str) -> dict:
     session = payload[SESSION]
     return {
         FIELD_SESSION_ID: session[FIELD_SESSION_ID],
@@ -184,7 +183,7 @@ def upload_model_fields(payload: dict, checksum: str, inbox_path: Path) -> dict:
         FIELD_CATEGORY_IDS: observation_category_ids(payload[RECORDS]),
         'record_date': upload_record_date(payload),
         'checksum': checksum,
-        'inbox_path': str(inbox_path),
+        'inbox_path': inbox_path,
     }
 
 

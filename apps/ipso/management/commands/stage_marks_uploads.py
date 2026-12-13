@@ -85,10 +85,10 @@ class Command(BaseCommand):
             inbox_path = staging.upload_inbox_path(session_id)
             try:
                 with transaction.atomic():
-                    IpsoUpload.objects.create(
+                    upload = IpsoUpload.objects.create(
                         **staging.upload_model_fields(payload, checksum, inbox_path)
                     )
-                    staging.write_upload_files(inbox_path, payload, checksum, csv_text)
+                    staging.write_upload_files(upload.inbox_dir, payload, checksum, csv_text)
             except IntegrityError as exc:
                 raise CommandError(f'{path}: could not stage upload') from exc
             staged += 1

@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.base.file_io import fsync_directory
 from apps.ipso import staging
-from apps.ipso.models import IpsoPendingIdentifier, IpsoUpload, IpsoUploadPage
+from apps.ipso.models import IpsoPendingIdentifier, IpsoUpload, IpsoUploadPage, inbox_directory
 from config.constants import (
     FIELD_CLIENT_PHOTO_ID, FIELD_CLIENT_RECORD_ID, FIELD_DATE, FIELD_MODE, FIELD_PHOTOS,
     FIELD_SESSION_ID, IPSO_UPLOAD_FILE_CSV, IPSO_UPLOAD_FILE_JSON,
@@ -94,7 +94,7 @@ def receive_page(payload, csv_text, photos, offset, total, transfer_id, validate
         path = staging.upload_inbox_path(session_id, started)
         _publish(pages, session, path)
         IpsoPendingIdentifier.objects.filter(session_id=session_id).delete()
-        return {'next_offset': total, 'stored_as': str(path), 'duplicate': False}
+        return {'next_offset': total, 'stored_as': path, 'duplicate': False}
 
 
 def _expire_bodies(current_session):
@@ -110,7 +110,7 @@ def _expire_bodies(current_session):
 
 
 def _staged_files_present(upload):
-    root = Path(upload.inbox_path)
+    root = upload.inbox_dir
     if not (root / IPSO_UPLOAD_FILE_CSV).is_file():
         return False
     payload, error = staging.read_staged_payload(upload, require_ready=True)
@@ -131,18 +131,19 @@ def _replay_completed(pages, page, body, session, total):
             return {'next_offset': missing, 'recovering': True}
         # Mode is editable in Abies after upload. Preserve the reviewed checksum,
         # import state and history, even when the whole inbox directory was lost.
-        _publish(pages, {**session, FIELD_MODE: upload.mode}, Path(upload.inbox_path), upload)
+        _publish(pages, {**session, FIELD_MODE: upload.mode}, upload.inbox_path, upload)
     return {'next_offset': total, 'duplicate': True, 'stored_as': upload.inbox_path}
 
 
-def _publish(pages, session, path, upload=None):
+def _publish(pages, session, inbox_path, upload=None):
+    path = inbox_directory(inbox_path, session[FIELD_SESSION_ID])
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
         root = Path(scratch) / 'complete'
         root.mkdir()
         digest, record_date, row_count, category_ids, region_ids = _assemble(root, pages, session)
         if upload is None:
-            fields = staging.upload_model_fields({SESSION: session, RECORDS: []}, digest, path)
+            fields = staging.upload_model_fields({SESSION: session, RECORDS: []}, digest, inbox_path)
             upload = IpsoUpload.objects.create(**(fields | {
                 'record_count': row_count, 'record_date': record_date, 'category_ids': category_ids, 'region_ids': region_ids,
             }))

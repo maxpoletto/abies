@@ -906,7 +906,7 @@ def delete_upload(request: HttpRequest, upload_id: int) -> JsonResponse:
     begin_nonce_write(request)
     with transaction.atomic():
         upload = _get_upload(upload_id, for_update=True)
-        inbox_path = Path(upload.inbox_path)
+        inbox_path = upload.inbox_dir
         upload.delete()
         transaction.on_commit(lambda: _remove_staged_upload_files(inbox_path))
     return success_response(
@@ -951,7 +951,7 @@ def update_upload_mode(request: HttpRequest, upload_id: int) -> JsonResponse:
         if current.mode != upload.mode or current.checksum != upload.checksum:
             return validation_error([S.IPSO_ERR_IMPORT_CONTEXT_CHANGED])
         upload = current
-        inbox_path = Path(upload.inbox_path)
+        inbox_path = upload.inbox_dir
         on_nonce_rollback(request, lambda: ipso_staging.write_payload_files(
             inbox_path, original_payload, original_checksum,
         ))
@@ -1234,7 +1234,7 @@ def upload_session(request: HttpRequest, paged=False) -> JsonResponse:
     session_id = normalized[SESSION][FIELD_SESSION_ID]
     try:
         with transaction.atomic():
-            inbox_path = _upload_inbox_path(session_id)
+            inbox_path = ipso_staging.upload_inbox_path(session_id)
             upload = IpsoUpload.objects.create(
                 **ipso_staging.upload_model_fields(normalized, checksum, inbox_path)
             )
@@ -1244,7 +1244,7 @@ def upload_session(request: HttpRequest, paged=False) -> JsonResponse:
                 # Recheck under the writer lock before accepting these category references.
                 _validate_observation_category_ids(normalized[RECORDS])
             _write_upload_files(
-                inbox_path, normalized, checksum, csv_text, staged_photo_files,
+                upload.inbox_dir, normalized, checksum, csv_text, staged_photo_files,
             )
     except UploadValidationError as e:
         return _api_json({OK: False, ERROR: IPSO_ERROR_INVALID_PAYLOAD, DETAIL: str(e)}, status=422)
@@ -1271,7 +1271,7 @@ def _duplicate_upload_response(
         return _api_json({OK: False, ERROR: IPSO_ERROR_CONFLICT}, status=409)
     if hmac.compare_digest(existing.checksum, checksum):
         _write_upload_files(
-            Path(existing.inbox_path), payload, checksum, csv_text,
+            existing.inbox_dir, payload, checksum, csv_text,
             staged_photo_files,
         )
         return _api_json({
@@ -1346,7 +1346,7 @@ def _upload_metadata(upload: IpsoUpload, labels: dict | None = None) -> dict:
 
 
 def _staged_upload_files(upload: IpsoUpload) -> list[tuple[str, Path]]:
-    root = Path(upload.inbox_path)
+    root = upload.inbox_dir
     if not root.is_dir():
         return []
     files = []
@@ -2022,7 +2022,7 @@ def _staged_observation_photos(
         check_photo_count(len(record.get(FIELD_PHOTOS, [])))
     except PhotoError as exc:
         return [], str(exc)
-    root = Path(upload.inbox_path) / IPSO_UPLOAD_FILE_PHOTOS_DIR
+    root = upload.inbox_dir / IPSO_UPLOAD_FILE_PHOTOS_DIR
     for photo in record.get(FIELD_PHOTOS, []):
         client_photo_id = photo.get(FIELD_CLIENT_PHOTO_ID, '')
         path = root / client_photo_id
@@ -2629,10 +2629,6 @@ def _validate_reference_ids(mode: str, records: list[dict]) -> None:
 
 def _payload_checksum(payload: dict) -> str:
     return ipso_staging.payload_checksum(payload)
-
-
-def _upload_inbox_path(session_id: str) -> Path:
-    return ipso_staging.upload_inbox_path(session_id)
 
 
 def _write_upload_files(
