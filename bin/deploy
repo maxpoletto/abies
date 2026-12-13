@@ -51,7 +51,7 @@ done
 [[ "$instance" == "dev" || "$instance" == "prod" ]] || usage
 
 repo_root="$(git rev-parse --show-toplevel)"
-source_app_dir="$repo_root/abies"
+source_app_dir="$repo_root"
 deploy_root=""
 deploy_version=""
 
