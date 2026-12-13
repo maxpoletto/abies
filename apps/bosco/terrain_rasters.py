@@ -61,10 +61,14 @@ def cache_key(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def prepare(item):
+def prepared_path(item):
     from django.conf import settings
     key = cache_key([item['source'], item.get('crs'), item.get('nodata'), PIPELINE])
-    path = settings.TERRAIN_DIR / 'prepared' / f'{key}.tif'
+    return settings.TERRAIN_DIR / 'prepared' / f'{key}.tif'
+
+
+def prepare(item):
+    path = prepared_path(item)
     if path.is_file():
         return path
     path.parent.mkdir(parents=True, exist_ok=True)

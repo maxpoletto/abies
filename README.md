@@ -88,6 +88,10 @@ holds observation photos. Generated files are in `data/digests/`,
 Local environment settings come from `compose/.env.local` and collected
 static files go to `staticfiles/`.
 
+Run `make audit-data-local` for a [read-only data inventory](docs/backups.md#inspecting-instance-data).
+The equivalent commands for hosted instances are `make audit-data-dev` and
+`make audit-data-prod`.
+
 To test with current production records, run `make stop-local`, then
 `make mirror-prod-to-local`. It uses the configured
 `ABIES_DOCKER_CONTEXT` to take a live snapshot of the production SQLite

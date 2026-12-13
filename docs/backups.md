@@ -76,6 +76,59 @@ still requires the stopped-instance procedure below.
 photos and staged mobile photo bytes are included; thumbnails regenerate when
 requested after a restore.
 
+## Inspecting instance data
+
+`make audit-data-local` examines this checkout. `make audit-data-dev` and
+`make audit-data-prod` run the same `python manage.py audit_data` command
+in the selected web container through `ABIES_DOCKER_CONTEXT`. The container
+image must include the command. All three checks are read-only. They run
+without contacting imagery providers or scheduling work.
+
+The report lists logical file sizes under `data/`. A previous mirror's
+`.pre-sync-*` directory may contain the only copy of local edits. Preserve
+the database, inbox and media together if a rollback might be needed.
+The inventory skips symlinks. A file with several hard links contributes
+its length for each directory entry.
+
+The checks help interpret the inventory.
+
+- **Initial map.** Migration 0035 imports an existing `geo/terreni.geojson`.
+  Check the count of published parcel outlines and confirm the installed
+  map in Bosco before archiving that file. Migration status alone cannot
+  establish which outlines were imported. `canonical/` holds separate
+  inputs for initialization and resets.
+- **Ipso.** Each session path is relative to the configured inbox. For
+  each state, the report counts paths that fail validation and staged
+  JSON files that cannot be read or fail their checksum checks. Keep the
+  inbox with its database. The JSON check does not validate photo bytes.
+- **Printable maps and hillshade.** Each region shows the worker state and
+  last failure category, the selected print context and each active
+  hillshade layer. A current print context has its required products and
+  matches the published parcel geometry. A standalone `map-context/` file
+  can still be used when no revision is selected. Hillshade checks cover
+  the layer manifest and thumbnail. The worker validates the tile layout.
+- **Terrain cache.** The report identifies prepared TIFFs whose cache keys
+  do not match active dataset inputs or layer mosaics. A running worker
+  may be preparing a new layer. Recheck after it finishes. The accepted
+  sources and retained dataset revisions are backup inputs.
+- **Satellite imagery.** The report checks whether this instance can read
+  its stored credentials without displaying them. It compares the selected
+  dates and manifest against the seven expected files per date, checks
+  the mask and summary against the parcel snapshot, and identifies parcels
+  outside the raster grid. A complete date means the files exist. The
+  command does not decode every band.
+- **Legacy TIFFs.** For the same region, date and filename, two separate
+  files with identical SHA-256 digests count as duplicates. Hard links to
+  the same file count separately. A different grid can give the same
+  acquisition different bytes. Keep the standalone imagery when the
+  selected revision is missing or incomplete, since the worker can reuse
+  those files during recovery.
+
+The report describes a live instance. If a mirror, import or refresh
+overlaps the scan, run it again afterward. Findings are for review and
+do not cause cleanup. Backup verification checks photo and terrain source
+integrity separately.
+
 ## Creating A Backup
 
 Inside a running container:

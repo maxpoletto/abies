@@ -38,10 +38,10 @@ SATELLITE_MANAGE = $(LOCAL_ENV) $(SATELLITE_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHO
 # unsuffixed <name>.html symlinks are materialized at install time.
 
 .PHONY: help \
-        local run-local stop-local deploy-local reset-local reset-terrain mirror-prod-to-local \
+        local run-local stop-local deploy-local reset-local reset-terrain audit-data-local mirror-prod-to-local \
         serve terrain-worker check migrate load-canonical-data bootstrap geo stage-marks-uploads digest admin link-templates \
         test test-js test-print-js-coverage \
-        deploy-dev deploy-prod deploy-instance backup-dev backup-prod backup-instance \
+        deploy-dev deploy-prod deploy-instance backup-dev backup-prod backup-instance audit-data-dev audit-data-prod \
         mirror-prod-to-dev mirror-instance bootstrap-dev bootstrap-prod bootstrap-instance \
         check-remote sync-canonical-dev sync-canonical-prod sync-canonical \
         sync-branding collectstatic minify update-vendor check-vendor \
@@ -58,6 +58,7 @@ help:
 	@echo "  make deploy-local                    Prepare local setup and start both processes"
 	@echo "  make reset-local                     Replace local database and inbox from CANONICAL_DIR"
 	@echo "  make reset-terrain                   Reset local LiDAR imports and products; retain a recovery snapshot"
+	@echo "  make audit-data-local                Inspect local data and map revisions (read-only)"
 	@echo "  make mirror-prod-to-local            Replace stopped local state from production (MIRROR_ARGS=--yes)"
 	@echo "  make geo [MAP_GEOJSON=path]          Import an initial parcel map"
 	@echo "  make test                            Run JavaScript tests and pytest"
@@ -66,6 +67,7 @@ help:
 	@echo "Hosted instances"
 	@echo "  make deploy-dev [REF=<ref>]          Deploy the current tree or a ref to abies-dev"
 	@echo "  make deploy-prod REF=<ref>           Deploy a ref from a clean checkout to abies-prod"
+	@echo "  make audit-data-dev / audit-data-prod  Inspect hosted data (read-only)"
 	@echo "  make backup-dev / backup-prod        Create and prune an instance backup"
 	@echo "  make mirror-prod-to-dev              Replace dev state from production (MIRROR_ARGS=--yes)"
 	@echo "  make bootstrap-dev / bootstrap-prod REMOTE=user@host"
@@ -119,6 +121,9 @@ reset-local: sync-branding link-templates
 # Explicit local testing operation, never a dependency of setup or startup.
 reset-terrain: stop-local
 	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHON) bin/reset-terrain.py
+
+audit-data-local:
+	$(MANAGE) audit_data
 
 mirror-prod-to-local: link-templates
 	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) ABIES_DOCKER_CONTEXT="$(ABIES_DOCKER_CONTEXT)" $(PYTHON) bin/mirror-prod-to-local.py $(MIRROR_ARGS)
@@ -291,6 +296,9 @@ deploy-prod:
 deploy-instance:
 	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make deploy-instance INSTANCE=<dev|prod>" >&2; exit 1; }
 	ABIES_DOCKER_CONTEXT="$(ABIES_DOCKER_CONTEXT)" ./bin/deploy $(INSTANCE) $(REF) $(DEPLOY_ARGS)
+
+audit-data-dev audit-data-prod:
+	docker --context "$(ABIES_DOCKER_CONTEXT)" exec "abies-$(patsubst audit-data-%,%,$@)" python manage.py audit_data
 
 backup-dev:
 	$(MAKE) backup-instance INSTANCE=dev
