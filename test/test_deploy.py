@@ -99,3 +99,30 @@ class DeployGitRemoteTests(unittest.TestCase):
             self.assertEqual(build['source'], 'fetched release')
             self.assertEqual(build['env'], 'ABIES_INSTANCE=prod\n')
             self.assertNotIn('==> pre-deploy backup', result.stdout)
+
+
+class DataTransferTests(unittest.TestCase):
+    def test_sync_requires_a_destination_before_reading_local_data(self):
+        for target in ('sync-canonical', 'sync-satellite', 'sync-map-context'):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as work:
+                result = subprocess.run(
+                    ['make', '-f', ROOT / 'Makefile', target, 'INSTANCE=dev', 'REMOTE='],
+                    cwd=work, capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('REMOTE', result.stderr)
+
+    def test_sync_uses_explicit_ssh_destination(self):
+        for settings, address in [
+            (['REMOTE_HOST=forest', 'REMOTE_USER='], 'forest'),
+            (['REMOTE_HOST=forest', 'REMOTE_USER=operator'], 'operator@forest'),
+            (['REMOTE=other@forest', 'REMOTE_HOST=elsewhere'], 'other@forest'),
+        ]:
+            with self.subTest(settings=settings):
+                result = subprocess.run(
+                    ['make', '-n', 'sync-canonical', 'INSTANCE=dev', *settings],
+                    cwd=ROOT, env={k: v for k, v in os.environ.items() if k != 'REMOTE'},
+                    check=True, capture_output=True, text=True,
+                )
+                self.assertIn(f'ssh "{address}"', result.stdout)
+                self.assertIn(f'"{address}:/var/lib/abies-dev/data/canonical/"', result.stdout)

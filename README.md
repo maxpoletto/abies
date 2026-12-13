@@ -51,7 +51,6 @@ For a fresh instance with an optional parcel map, follow [INSTALL.md](INSTALL.md
 
 - [docs/deployment.md](docs/deployment.md) covers hosted provisioning and
   the first deployment.
-- [docs/laforesta.md](docs/laforesta.md) covers the La Foresta installation.
 - [docs/bootstrap.md](docs/bootstrap.md): canonical CSV bundle and bootstrap
   contract.
 - [docs/backups.md](docs/backups.md): SQLite/Ipso backup, retention, scheduling,
@@ -162,11 +161,16 @@ servers started on custom ports.
 The terrain worker handles routine refreshes. These commands are for
 standalone builds, diagnostics and custom data sources.
 
-`make satellite SATELLITE_DIR=data/satellite-build` builds a standalone
-copy using the credentials from `.env.satellite`. The legacy
-`sync-satellite-dev` and `sync-satellite-prod` targets copy standalone rasters
-from `SATELLITE_DIR` to a hosted instance and preserve worker-published
-satellite revisions. The legacy `sync-data` target also copies canonical inputs.
+For standalone satellite builds, copy `compose/.env.satellite.example` to
+`compose/.env.satellite` and fill in `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`.
+Run `make satellite SATELLITE_DIR=data/satellite-build` to build a separate
+copy. Set `SATELLITE_ENV_FILE` to use a different credentials file. The terrain
+worker uses the credentials saved in **Impostazioni → Generali**.
+
+The legacy `sync-satellite-dev` and `sync-satellite-prod` targets copy
+standalone rasters from `SATELLITE_DIR` to a hosted instance and preserve
+worker-published satellite revisions. The legacy `sync-data` target also
+copies canonical inputs.
 
 `make map-context` builds print-map context separately. To rebuild just one
 compresa, pass its name in `MAP_CONTEXT_ARGS`.
@@ -185,10 +189,11 @@ elevation source, and `--osm-file response.json` for a saved Overpass response.
 The default Copernicus elevation source includes vegetation.
 
 `MAP_CONTEXT_DIR`, `MAP_CONTEXT_GEOJSON` and `MAP_CONTEXT_ARGS` configure the
-manual targets. To copy a standalone build to the standard dev or prod data
-directory, use the target for that instance.
+manual targets. To copy a standalone build to a hosted instance, specify
+the [SSH destination](docs/deployment.md) and choose the matching target.
 
 ```sh
+export REMOTE=operator@abies.example.org
 make sync-map-context-dev
 make sync-map-context-prod
 ```

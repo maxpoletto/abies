@@ -298,7 +298,7 @@ Django's default namespacing convention. Templates follow the same pattern
 # Deployment
 
 Apache reverse-proxies to gunicorn. See the [hosted deployment guide](docs/deployment.md)
-for provisioning and the [La Foresta notes](docs/laforesta.md) for that installation.
+for provisioning and the SSH destination used by data transfers.
 
 Deploy from laptop via Makefile wrappers around `bin/deploy <dev|prod>
 [git-ref]` over a docker context. Sequence: build → pre-deploy backup → prod

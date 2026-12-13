@@ -15,8 +15,8 @@ before merging; deployment remains a separate operator action.
 | `requirements-dev.txt` | Generated complete development/test environment |
 | `vendor/package.json`, `vendor/package-lock.json` | Exact upstream sources for browser libraries |
 | `Dockerfile` | Python patch release and immutable official image digest |
-| `../.github/dependabot.yml` | Automated update PRs for Python, npm, Docker and Actions |
-| `../.github/workflows/abies-dependencies.yml` | Tests, lock/asset checks, audits and image scans |
+| [`.github/dependabot.yml`](../.github/dependabot.yml) | Automated update PRs for Python, npm, Docker and Actions |
+| [`.github/workflows/abies-dependencies.yml`](../.github/workflows/abies-dependencies.yml) | Tests, lock/asset checks, audits and image scans |
 
 Compile Python locks on **Linux with Python 3.14**, matching production and CI.
 The pinned `uv` tool compiles standard pip requirements files; installation
@@ -186,8 +186,10 @@ Major library upgrades and Django feature upgrades receive deliberate review.
 The Docker rule stays on Python 3.14 while allowing patch/digest updates. Action
 revisions are pinned to commit SHAs and updated by Dependabot.
 
-The workflow runs on Abies PRs/pushes, on manual dispatch, and daily at 06:23 UTC.
-It verifies lock regeneration, browser assets, all Python/JS tests, migration
+The workflow runs on pushes and pull requests across the repository, on
+manual dispatch, and daily at 06:23 UTC. Both jobs run from the repository
+root, which also serves as the Docker build context. The workflow verifies
+lock regeneration, browser assets, Python and JavaScript tests, migration
 consistency, Python advisories and npm advisories. It builds the production
 container, checks its environment/Gunicorn configuration and scans OS/library
 packages with a pinned Trivy version. Image scans fail on **fixable high or
@@ -215,8 +217,9 @@ its independent concurrency/rate-limit requirements are addressed.
 
 ## GitHub setup
 
-1. Push/merge the commits into the repository's **default branch**. The root
-   `.github` directory is above `abies/`; do not move it inside the app.
+1. Include both files under `.github/` on the repository's **default branch**.
+   Dependabot checks Python, Docker and GitHub Actions at the repository
+   root and npm packages under `vendor/`.
 2. Under repository **Settings → Advanced Security**, enable **Dependency
    graph**, **Dependabot alerts** and **Dependabot security updates**. Version
    update PRs are configured by the committed `dependabot.yml`.
@@ -233,10 +236,7 @@ its independent concurrency/rate-limit requirements are addressed.
    the Security tab; notification preferences alone do not replace that first
    inspection.
 
-The workflow uses path filters because this repository contains other projects.
-Do not make its jobs globally required for every PR without adjusting those
-filters: GitHub can leave a skipped required workflow pending on unrelated PRs.
-Automatic merging/deployment is not configured.
+Merging updates and deploying releases are manual steps.
 
 Sources: [Dependabot detection](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/vulnerability-detection),
 [notifications](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-security-notifications),

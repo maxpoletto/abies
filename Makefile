@@ -15,9 +15,8 @@ DJANGO_SECRET_KEY ?= django-insecure-local-dev
 LANGUAGE_SUFFIX ?= _it
 STATIC_ROOT ?= staticfiles
 
-REMOTE_USER ?= maxp
-REMOTE_HOST ?= abies.laforesta.it
-REMOTE ?= $(REMOTE_USER)@$(REMOTE_HOST)
+# SSH transfers take an explicit destination or an SSH host alias.
+REMOTE ?= $(if $(REMOTE_HOST),$(addsuffix @,$(REMOTE_USER))$(REMOTE_HOST))
 REMOTE_ABIES_USER ?= abies
 REMOTE_ABIES_GROUP ?= abies
 ABIES_DOCKER_CONTEXT ?= vm-abies
@@ -44,7 +43,7 @@ SATELLITE_MANAGE = $(LOCAL_ENV) $(SATELLITE_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHO
         test test-js test-print-js-coverage \
         deploy-dev deploy-prod deploy-instance backup-dev backup-prod backup-instance \
         mirror-prod-to-dev mirror-instance bootstrap-dev bootstrap-prod bootstrap-instance \
-        sync-canonical-dev sync-canonical-prod sync-canonical \
+        check-remote sync-canonical-dev sync-canonical-prod sync-canonical \
         sync-branding collectstatic minify update-vendor check-vendor \
         lock-dependencies upgrade-dependencies audit-dependencies clean reset-schema docker-prune \
         map-context sync-map-context-dev sync-map-context-prod sync-map-context \
@@ -69,9 +68,9 @@ help:
 	@echo "  make deploy-prod REF=<ref>           Deploy a ref from a clean checkout to abies-prod"
 	@echo "  make backup-dev / backup-prod        Create and prune an instance backup"
 	@echo "  make mirror-prod-to-dev              Replace dev state from production (MIRROR_ARGS=--yes)"
-	@echo "  make bootstrap-dev / bootstrap-prod"
+	@echo "  make bootstrap-dev / bootstrap-prod REMOTE=user@host"
 	@echo "                                       Copy canonical data and initialize the database"
-	@echo "  make sync-canonical-dev / sync-canonical-prod"
+	@echo "  make sync-canonical-dev / sync-canonical-prod REMOTE=user@host"
 	@echo "                                       Copy CANONICAL_DIR to the instance"
 	@echo ""
 	@echo "Other operations"
@@ -321,13 +320,16 @@ bootstrap-instance: sync-canonical
 	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make bootstrap-instance INSTANCE=<dev|prod>" >&2; exit 1; }
 	./bin/bootstrap-data $(INSTANCE)
 
+check-remote:
+	@test -n "$(strip $(REMOTE))" || { echo "error: set REMOTE=user@host or REMOTE_HOST=host for SSH transfers" >&2; exit 1; }
+
 sync-canonical-dev:
 	$(MAKE) sync-canonical INSTANCE=dev
 
 sync-canonical-prod:
 	$(MAKE) sync-canonical INSTANCE=prod
 
-sync-canonical:
+sync-canonical: check-remote
 	@test -d "$(CANONICAL_DIR)" || { echo "error: CANONICAL_DIR='$(CANONICAL_DIR)' does not exist" >&2; exit 1; }
 	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make sync-canonical INSTANCE=<dev|prod>" >&2; exit 1; }
 	ssh "$(REMOTE)" "sudo mkdir -p /var/lib/abies-$(INSTANCE)/data/canonical"
@@ -391,7 +393,7 @@ sync-map-context-dev:
 sync-map-context-prod:
 	$(MAKE) sync-map-context INSTANCE=prod
 
-sync-map-context:
+sync-map-context: check-remote
 	@test -d "$(MAP_CONTEXT_DIR)" || { echo "error: MAP_CONTEXT_DIR='$(MAP_CONTEXT_DIR)' does not exist" >&2; exit 1; }
 	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make sync-map-context INSTANCE=<dev|prod>" >&2; exit 1; }
 	ssh "$(REMOTE)" "sudo mkdir -p /var/lib/abies-$(INSTANCE)/data/map-context"
@@ -419,7 +421,7 @@ sync-satellite-dev:
 sync-satellite-prod:
 	$(MAKE) sync-satellite INSTANCE=prod
 
-sync-satellite:
+sync-satellite: check-remote
 	@test -d "$(SATELLITE_DIR)" || { echo "error: SATELLITE_DIR='$(SATELLITE_DIR)' does not exist" >&2; exit 1; }
 	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make sync-satellite INSTANCE=<dev|prod>" >&2; exit 1; }
 	ssh "$(REMOTE)" "sudo mkdir -p /var/lib/abies-$(INSTANCE)/data/satellite"

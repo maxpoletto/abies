@@ -676,8 +676,8 @@ materialized aggregates. The invalidation chain (write → updates) is:
 | `harvest_transition` insert (open=true)     | `harvest_plan_item.state := open`                |
 | `harvest_transition` insert (open=false)    | `harvest_plan_item.state := closed`              |
 
-All updates also mark the relevant digests stale (per `abies/CLAUDE.md`
-"JSON digest regeneration"). Use `build_harvest_plan_item_record()` in
+All updates also [mark the relevant digests stale](data-architecture.md#json-digest-regeneration).
+Use `build_harvest_plan_item_record()` in
 `apps/base/digests.py` from both the digest generator and every write
 view, with `TestDigestInvalidation` coverage for each row above.
 

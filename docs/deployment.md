@@ -162,8 +162,10 @@ Adjust names and ports as needed.
    ```
 
    Without a ref, the dev deploy builds whatever is currently in the checkout,
-   including uncommitted changes. With a ref, it fetches tags and builds a
-   temporary archived copy of that ref, leaving the checkout unchanged.
+   including uncommitted changes. With a ref, it fetches tags from the
+   `github` remote and builds a temporary archive of that ref. For a clone
+   with the default remote name `origin`, set `ABIES_GIT_REMOTE=origin`
+   when running either deploy target.
 
    Production deploys require an explicit ref and refuse to run from a dirty
    tree:
@@ -210,11 +212,19 @@ Adjust names and ports as needed.
      ownership, apply migrations, import the catalog and map, stage converted
      mark uploads, and regenerate digests. [Canonical bundle format](bootstrap.md)
 
-   `CANONICAL_DIR` overrides the local bundle path. Pass the SSH login to
-   the Make targets that transfer data, for example
-   `make sync-canonical-prod REMOTE=operator@abies.example.org`. You can
-   also set `REMOTE_USER` and `REMOTE_HOST` separately. Use
-   `make sync-canonical-dev` or `make sync-canonical-prod` for a transfer alone.
+   `CANONICAL_DIR` overrides the local bundle path. Bootstrap and other
+   SSH transfers require a destination. Set it once in your shell or pass
+   it on the Make command line.
+
+   ```sh
+   export REMOTE=operator@abies.example.org
+   make sync-canonical-dev
+   ```
+
+   Alternatively, set `REMOTE_HOST` and optionally `REMOTE_USER`. A host
+   alias can use the login configured in SSH. An explicit `REMOTE` takes
+   precedence. The `sync-canonical-dev` and `sync-canonical-prod` targets
+   transfer the bundle without loading it.
 
    The Compose `terrain` service prepares hillshade and print-map context
    from the published parcel map. Set up Copernicus credentials to add
