@@ -47,7 +47,7 @@ module for offline use. [Dependency locks and update process](dependencies.md)
 
 - **OpenStreetMap, OpenTopoMap and Esri World Imagery** provide the
   interactive basemap tiles. **Overpass** is an API for querying
-  OpenStreetMap features by location and tags. The print-map builder uses
+  OpenStreetMap features by location and tags. The terrain worker uses
   it to fetch the geometry of roads and waterways.
   [Overpass API manual](https://dev.overpass-api.de/overpass-doc/en/)
 - **Copernicus Data Space** supplies Sentinel-2 imagery for Bosco's satellite
@@ -616,15 +616,15 @@ context yields a plain parcel map. Errors preserve the complete preceding
 revision and enter the terrain retry schedule.
 [Terrain publication](terrain-models.md#accepted-terrain-storage)
 
-The standalone `build_map_context` command accepts a GeoJSON file, `--dem`,
-`--osm-file` and `--force`. Its legacy snapshots live under
-`MAP_CONTEXT_DIR/<map_key>/context.json.gz`. Without a published terrain
-revision, the API can serve a matching standalone snapshot. Its public
-Copernicus GLO-30 fallback has one arc-second grid spacing and heights above
-EGM2008. [Copernicus DEM handbook](https://dataspace.copernicus.eu/sites/default/files/media/files/2024-06/geo1988-copernicusdem-spe-002_producthandbook_i5.0.pdf)
+When no DTM layer has coverage, the worker reads the required area from
+Copernicus GLO-30 and resamples it onto a one arc-second grid. Source
+longitude spacing varies with latitude. Elevations are in meters above the
+EGM2008 geoid. [Copernicus DEM handbook](https://dataspace.copernicus.eu/sites/default/files/media/files/2024-06/geo1988-copernicusdem-spe-002_producthandbook_i5.0.pdf)
 
 `bosco-print-context.js` revalidates the catalog and source geometry before
-printing, then loads print metadata and contours through the shared cache.
+printing. If the catalog has no current print revision, Bosco offers a
+plain parcel map. Otherwise it loads the revision's metadata, road and
+water vectors, and contours through the shared cache.
 Geometry validators must agree with the catalog snapshot. An expired context
 or a concurrent geometry change retries this preparation once. A continuing
 mismatch leaves context unavailable rather than combining unrelated snapshots.
@@ -639,7 +639,6 @@ Paths are clipped to `layout.mapBox`, excluding the heading, footer and callout
 columns. Water fills use even/odd winding in both SVG and PDF. Index elevation
 labels avoid the parcel labels and page edges; parcel borders/labels draw last.
 
-Standalone build and transfer commands are documented in the README.
 Printed attribution follows [OSM](https://www.openstreetmap.org/copyright) and
 the [Copernicus GLO-30 license](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf).
 
@@ -651,13 +650,14 @@ coverage merges across isolated processes; the staging directory is removed
 after reporting. Ordinary individual tests retain their separate temporary
 directories and clean them up themselves. No coverage package is required.
 
-For the Python builder, publication helpers, management command and the local
-context endpoint, run:
+The Python tests exercise the terrain worker, publication and print API.
 
 ```sh
-python -m pytest test/test_map_context.py --cov-branch \
-  --cov=apps.bosco.map_context --cov=apps.bosco.map_context_data \
-  --cov=apps.bosco.management.commands.build_map_context --cov-report=term-missing
+python -m pytest test/test_map_context.py test/test_terrain_contours.py \
+  test/test_terrain_refresh.py test/test_terrain_reuse.py \
+  test/test_terrain_publication.py --cov-branch --cov=apps.bosco.map_context \
+  --cov=apps.bosco.map_context_data --cov=apps.bosco.terrain_context \
+  --cov-report=term-missing
 ```
 
 These tests cover build reuse, atomic publication failures, malformed/partial

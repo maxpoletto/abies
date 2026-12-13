@@ -39,7 +39,7 @@ from apps.base.http import (
 )
 from apps.base.models import (
     MapFeature, Observation, ObservationCategory, ObservationPhoto, Parcel,
-    Region, Sample, SatelliteRevision, Species, TerrainRefresh, Tree, TreeSample,
+    Region, Sample, SatelliteRevision, Species, TerrainRefresh, TerrainRevision, Tree, TreeSample,
     parcel_sort_key,
 )
 from apps.base.numparse import coord_float, int_or_none, parse_decimal
@@ -84,9 +84,12 @@ SATELLITE_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 @login_required
 def map_context_data(request, region_id):
     from apps.bosco.map_context_data import (
-        MapContextError, context_matches, context_path, published_region_geometry, read_context_stream,
+        MapContextError, context_matches, published_region_geometry, read_context_stream,
     )
+    from apps.bosco.terrain_storage import revision_path
+
     region = get_object_or_404(Region, pk=region_id)
+
     def unavailable(*, stale=False):
         response = JsonResponse({'available': False, **({'stale': True} if stale else {})})
         apply_cache_control(response, CACHE_NO_CACHE)
@@ -99,21 +102,19 @@ def map_context_data(request, region_id):
             raise MapContextError('Stale print map context')
 
     try:
-        from apps.base.models import TerrainRefresh, TerrainRevision
-        from apps.bosco.terrain_storage import revision_path
         revision = request.GET.get('revision')
         if revision:
-            from uuid import UUID
             try:
                 revision = UUID(revision)
             except ValueError:
                 raise Http404 from None
-            row = get_object_or_404(TerrainRevision, pk=revision, region=region)
-            path = revision_path(region.map_key, row.pk) / 'print-context.json.gz'
+            if not TerrainRevision.objects.filter(pk=revision, region=region).exists():
+                raise Http404
         else:
-            job = TerrainRefresh.objects.filter(pk=region.pk).first()
-            path = (revision_path(region.map_key, job.terrain_revision_id) / 'print-context.json.gz'
-                    if job and job.terrain_revision_id else context_path(settings.MAP_CONTEXT_DIR, region.map_key))
+            revision = TerrainRefresh.objects.filter(pk=region.pk).values_list('terrain_revision_id', flat=True).first()
+            if not revision:
+                return unavailable()
+        path = revision_path(region.map_key, revision) / 'print-context.json.gz'
         return conditional_file_response(request, path, content_type='application/geo+json',
                                          content_encoding='gzip', cache_control=CACHE_NO_CACHE,
                                          use_etag=True, validate=validate)

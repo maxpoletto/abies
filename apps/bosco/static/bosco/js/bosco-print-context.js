@@ -16,12 +16,13 @@ export async function loadPrintContext(regionId, descriptor) {
     if (catalog.revision && !catalog.print) return {available: false, stale: true};
     descriptor = catalog.print;
   }
-  const key = `map_context_${regionId}_${descriptor?.id || 'legacy'}`;
-  cache.register(key, descriptor?.url || `/api/bosco/map-context/${regionId}/`);
+  if (!descriptor) return {available: false};
+  const key = `map_context_${regionId}_${descriptor.id}`;
+  cache.register(key, descriptor.url);
   const context = await cache.load(key);
   if (!context.available) return context;
   const products = await Promise.all(['vectors', 'contours'].map(async kind => {
-    const resource = descriptor?.[kind];
+    const resource = descriptor[kind];
     if (!resource) return [];
     const productKey = `map_${kind}_${regionId}_${resource.id}`;
     cache.register(productKey, resource.url);

@@ -104,9 +104,8 @@ The checks help interpret the inventory.
 - **Printable maps and hillshade.** Each region shows the worker state and
   last failure category, the selected print context and each active
   hillshade layer. A current print context has its required products and
-  matches the published parcel geometry. A standalone `map-context/` file
-  can still be used when no revision is selected. Hillshade checks cover
-  the layer manifest and thumbnail. The worker validates the tile layout.
+  matches the published parcel geometry. Hillshade checks cover the layer
+  manifest and thumbnail. The worker validates the tile layout.
 - **Terrain cache.** The report identifies prepared TIFFs whose cache keys
   do not match active dataset inputs or layer mosaics. A running worker
   may be preparing a new layer. Recheck after it finishes. The accepted

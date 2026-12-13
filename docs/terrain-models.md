@@ -194,9 +194,9 @@ Contour polylines are simplified in the metric grid with a tolerance of half
 a grid cell, capped at 0.5 m, to limit the print payload without discarding
 the underlying elevation samples.
 
-The standalone context builder accepts local `--dem` inputs and public
-Copernicus GLO-30 windows. Its snapshots can supply reusable road and water
-vectors during terrain preparation.
+If no DTM layer covers any part of the prepared area, the worker uses the
+Copernicus GLO-30 surface model for contours. The print dialog identifies
+this source because its elevations include vegetation and buildings.
 [Print-map context](ui-maps.md#local-vector-context)
 
 ## MASE elevation data

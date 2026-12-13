@@ -84,7 +84,8 @@ Local files live under the checkout's gitignored `data/` directory.
 `data/db.sqlite3` is the database, `data/canonical/` contains the bootstrap
 bundle, `data/ipso-inbox/` holds field uploads, and `data/observation-media/`
 holds observation photos. Generated files are in `data/digests/`,
-`data/observation-thumbnails/`, `data/satellite/` and `data/map-context/`.
+`data/observation-thumbnails/` and `data/satellite/`. The terrain worker stores
+DTMs, hillshade tiles and print data under `data/terrain/`.
 Local environment settings come from `compose/.env.local` and collected
 static files go to `staticfiles/`.
 
@@ -111,12 +112,10 @@ enable live downloads for Bosco. The terrain worker can reuse compatible
 rasters under `data/satellite/<map_key>/` during the first refresh.
 [Terrain refresh and publication](docs/satellite-refresh.md)
 
-The terrain worker builds roads, water and DTM contours for Bosco's
-printable maps and publishes them with hillshade. Published geography and
-accepted DTM changes queue regeneration. **Aggiorna strati** in
-Cartografia requests a refresh immediately. Accepted terrain sources and
-provider metadata live in `data/terrain`; numerical caches, tiles and print
-context rebuild from those inputs. [Terrain layers](docs/terrain-models.md)
+The terrain worker prepares roads, water and contours for Bosco's printable
+maps independently of hillshade. Changes to published geography or accepted
+DTMs queue a refresh. **Aggiorna strati** in Cartografia requests an
+immediate refresh for the selected compresa. [Terrain layers](docs/terrain-models.md)
 
 Run tests with the same interpreter used to install the development lock.
 
@@ -160,10 +159,7 @@ If another checkout or application owns port 8000, use
 workers owned by you in this checkout, including standalone processes and
 servers started on custom ports.
 
-### Manual updates to map data
-
-The terrain worker handles routine refreshes. These commands are for
-standalone builds, diagnostics and custom data sources.
+### Manual satellite updates
 
 For standalone satellite builds, copy `compose/.env.satellite.example` to
 `compose/.env.satellite` and fill in `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`.
@@ -175,34 +171,6 @@ The legacy `sync-satellite-dev` and `sync-satellite-prod` targets copy
 standalone rasters from `SATELLITE_DIR` to a hosted instance and preserve
 worker-published satellite revisions. The legacy `sync-data` target also
 copies canonical inputs.
-
-`make map-context` builds print-map context separately. To rebuild just one
-compresa, pass its name in `MAP_CONTEXT_ARGS`.
-
-```sh
-make map-context
-make map-context MAP_CONTEXT_ARGS='--region Valverde --force'
-```
-
-Each compresa uses its parcel bounding box plus a 500 m buffer. The builder
-extracts contours every 20 m, clips and simplifies vectors, then atomically
-publishes `data/map-context/<map_key>/context.json.gz`. It reuses matching
-builds and keeps the last complete snapshot on failure. Use `--force` to
-refresh a matching build, `--dem path/to/wgs84-elevation.tif` for a local
-elevation source, and `--osm-file response.json` for a saved Overpass response.
-The default Copernicus elevation source includes vegetation.
-
-`MAP_CONTEXT_DIR`, `MAP_CONTEXT_GEOJSON` and `MAP_CONTEXT_ARGS` configure the
-manual targets. To copy a standalone build to a hosted instance, specify
-the [SSH destination](docs/deployment.md) and choose the matching target.
-
-```sh
-export REMOTE=operator@abies.example.org
-make sync-map-context-dev
-make sync-map-context-prod
-```
-
-The worker reuses a compatible snapshot for the current parcel geometry.
 
 ## Remote Dev And Production
 

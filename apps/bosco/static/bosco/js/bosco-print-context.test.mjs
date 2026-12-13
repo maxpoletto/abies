@@ -129,4 +129,14 @@ const mismatch = await C.preparePrintContext(43, async () => {
 });
 assert.deepEqual(mismatch, {available: false, stale: true});
 assert.equal(snapshots, 2, 'A continuously changing map cannot cause an unbounded retry loop');
+const requested = [];
+globalThis.fetch = async url => {
+  requested.push(url);
+  return {ok: true, status: 200, headers: {get: () => null},
+    json: async () => url.endsWith('/layers/') ? {revision: null, print: null, layers: []} : data};
+};
+assert.deepEqual(await C.preparePrintContext(44, async () => ({})), {available: false});
+assert.deepEqual(await C.loadPrintContext(45), {available: false});
+assert.deepEqual(requested, ['/api/bosco/terrain/44/layers/', '/api/bosco/terrain/45/layers/'],
+  'Without a published print revision the catalog alone is enough to offer a plain map');
 console.log('Print context: vector clipping, holes, fixed scale, sources, styling and conditional cache passed.');

@@ -19,7 +19,7 @@ from apps.bosco import satellite, terrain_queue
 from apps.bosco.satellite_credentials import encrypt_secret
 from apps.ipso import staging
 from apps.ipso.models import IpsoUpload
-from test.test_terrain_refresh import polygon, print_map_sources
+from test.test_terrain_refresh import polygon
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_audit_does_not_hide_missing_print_revision_behind_a_flat_file(data, set
     report = audit()
     assert 'failed (map_context)' in report
     assert 'Print context: missing' in report
-    assert 'standalone' in report and 'keep' in report
+    assert 'standalone file' not in report
 
 
 @pytest.mark.parametrize('instance', ['local', 'dev', 'prod'])

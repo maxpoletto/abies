@@ -115,6 +115,32 @@ def parcels(db, regions, eclasses):
 
 
 @pytest.fixture
+def print_map_sources(monkeypatch):
+    """Publish real terrain revisions with synthetic OSM and elevation data."""
+    import numpy as np
+    from rasterio.transform import from_bounds
+
+    from apps.bosco import map_context, terrain_builder
+
+    requests = []
+
+    def fetch_osm(bounds):
+        requests.append(bounds)
+        west, south, east, north = bounds
+        return {'elements': [{'type': 'way', 'id': 1, 'tags': {'highway': 'track'},
+                              'geometry': [{'lon': west, 'lat': south}, {'lon': east, 'lat': north}]}]}
+
+    def elevation_grid(bounds):
+        data = np.tile(np.arange(5) * 20, (5, 1))
+        return data, from_bounds(*bounds, 5, 5)
+
+    monkeypatch.setattr(terrain_builder, 'ensure_ingv', lambda *args: None)
+    monkeypatch.setattr(map_context, 'fetch_osm', fetch_osm)
+    monkeypatch.setattr(map_context, 'elevation_grid', elevation_grid)
+    return requests
+
+
+@pytest.fixture
 def import_parcel_map(tmp_path):
     def _write(*parcels):
         centers = {}

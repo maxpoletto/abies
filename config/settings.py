@@ -34,6 +34,7 @@ GEO_DIR = DATA_DIR / 'geo'
 SATELLITE_DIR = Path(os.environ.get(
     'ABIES_SATELLITE_DIR', str(DATA_DIR / 'satellite'),
 ))
+# Only migration 0041 needs the original print snapshot directory.
 MAP_CONTEXT_DIR = Path(os.environ.get(
     'ABIES_MAP_CONTEXT_DIR', str(DATA_DIR / 'map-context'),
 ))

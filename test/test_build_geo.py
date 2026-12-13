@@ -12,7 +12,7 @@ from django.core.management import call_command, CommandError
 from django.db import connection, connections, IntegrityError
 from django.db.migrations.executor import MigrationExecutor
 
-from apps.base.map_data import map_geojson
+from apps.base.map_data import map_geojson, region_map_keys
 from apps.base.models import MapCollection, MapFeature
 from apps.base.parcel_geometry import ParcelGeometryIndex
 
@@ -266,25 +266,29 @@ def test_later_csv_bootstrap_links_map_only_import(tmp_path, db):
     assert json.loads((export_dir / 'terreni.geojson').read_text()) == map_geojson()
 
 
-def test_builders_default_to_the_database_map(tmp_path, parcels, import_parcel_map, monkeypatch):
+def test_map_file_uses_stable_key_after_region_rename(regions):
+    region = regions[0]
+    old_name, key = region.name, region.map_key
+    region.name = 'Forest'
+    region.save()
+    assert region_map_keys([region.name], file_input=True) == {region.name: key}
+    with pytest.raises(CommandError, match=region.name):
+        region_map_keys([old_name], file_input=True)
+
+
+def test_satellite_builder_defaults_to_the_database_map(tmp_path, parcels, import_parcel_map, monkeypatch):
     from unittest.mock import Mock
 
     from apps.bosco import satellite
-    from apps.bosco.management.commands import build_map_context
 
     import_parcel_map(parcels[0])
     data = map_geojson()
     dates = Mock(return_value=[])
-    build = Mock(return_value=({'features': []}, True))
     monkeypatch.setattr(satellite, 'find_region_dates', dates)
-    monkeypatch.setattr(build_map_context, 'build_region', build)
     call_command('build_satellite', 'dates', '--output-dir', str(tmp_path))
-    call_command('build_map_context', output_dir=tmp_path)
     assert dates.call_args.args[:2] == (data, parcels[0].region.name)
-    assert build.call_args.args[:2] == (data, parcels[0].region.name)
     key = parcels[0].region.map_key
     assert (tmp_path / str(key) / 'dates.txt').is_file()
-    assert build.call_args.kwargs['region_key'] == key
 
 
 def test_canonical_bootstrap_commits_map_and_catalog_together(tmp_path, db):

@@ -11,9 +11,8 @@ from django.utils import timezone
 from shapely.geometry import box, mapping
 
 from apps.base import digests
-from apps.base.models import MapFeature, SatelliteRevision, SatelliteSeason, TerrainRefresh, TerrainRevision
+from apps.base.models import MapFeature, SatelliteRevision, SatelliteSeason, TerrainRefresh
 from apps.bosco import map_context, satellite, satellite_grid, satellite_refresh, terrain_queue
-from apps.bosco.map_context_data import CONTEXT_FILE
 from apps.bosco import terrain_builder, terrain_products, terrain_storage
 from apps.bosco.terrain_builder import ensure_ingv as real_ensure_ingv
 from config import strings as S
@@ -24,26 +23,6 @@ pytestmark = pytest.mark.django_db
 
 def polygon(x=16):
     return {'type': 'Polygon', 'coordinates': [[[x, 38], [16.004, 38], [16.004, 38.004], [x, 38.004], [x, 38]]]}
-
-
-@pytest.fixture
-def print_map_sources(monkeypatch):
-    requests = []
-
-    def fetch_osm(bounds, endpoint):
-        requests.append(bounds)
-        west, south, east, north = bounds
-        return {'elements': [{'type': 'way', 'id': 1, 'tags': {'highway': 'track'},
-                              'geometry': [{'lon': west, 'lat': south}, {'lon': east, 'lat': north}]}]}
-
-    def elevation_grid(bounds, dem):
-        data = np.tile(np.arange(5) * 20, (5, 1))
-        return data, rasterio.transform.from_bounds(*bounds, 5, 5)
-
-    monkeypatch.setattr(terrain_builder, 'ensure_ingv', lambda *args: None)
-    monkeypatch.setattr(map_context, 'fetch_osm', fetch_osm)
-    monkeypatch.setattr(map_context, 'elevation_grid', elevation_grid)
-    return requests
 
 
 def test_writer_can_queue_only_published_parcels(client, reader_user, writer_user, parcels):
@@ -76,20 +55,11 @@ def test_nightly_schedule_checks_missed_windows_and_detects_map_edits(parcels, s
     settings.TIME_ZONE = 'UTC'
     outline = MapFeature.objects.create(parcel=parcels[0], geometry=polygon())
     region_id = parcels[0].region_id
-    map_context.ensure_context(parcels[0].region, settings.MAP_CONTEXT_DIR)
-    captured = terrain_products.inputs(parcels[0].region)
-    revision = TerrainRevision.objects.create(region=parcels[0].region, fingerprint=captured['fingerprint'], manifest={'layers': []})
-    directory = terrain_storage.revision_path(parcels[0].region.map_key, revision.pk)
-    directory.mkdir(parents=True)
-    (directory / 'manifest.json').write_text('{}')
-    (directory / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps({
-        'type': 'FeatureCollection', 'features': [],
-    }).encode()))
-    source = terrain_queue.map_signatures()[region_id]
+    terrain_builder.build(parcels[0].region)
+    TerrainRefresh.objects.filter(pk=region_id).update(
+        state='current', source=terrain_queue.map_signatures()[region_id], searched_through=date(2026, 1, 1),
+    )
     now = datetime(2026, 8, 2, 12, tzinfo=tz.utc)
-    TerrainRefresh.objects.create(region_id=region_id, state='current',
-                                 source=source, terrain_revision=revision,
-                                 searched_through=date(2026, 1, 1))
     terrain_queue.schedule(now)
     assert terrain_queue.claim() is None
     terrain_queue.schedule(now.replace(hour=2))
@@ -208,6 +178,43 @@ def test_worker_publishes_hillshade_without_copernicus(
     call_command('run_terrain_worker', once=True)
     assert len(calls) == 2
     assert client.get(url).json()['revision'] != first['revision']
+
+
+@pytest.fixture
+def standalone_context(parcels, settings):
+    from apps.bosco.map_context_data import published_region_geometry
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=polygon())
+    fingerprint, _ = published_region_geometry(region)
+    target = settings.MAP_CONTEXT_DIR / str(region.map_key) / 'context.json.gz'
+    target.parent.mkdir(parents=True)
+    target.write_bytes(gzip.compress(json.dumps({
+        'type': 'FeatureCollection', 'available': True, 'schema_version': 1, 'features': [],
+        'region_key': str(region.map_key), 'bbox': terrain_products.inputs(region)['bounds'],
+        'build': {'geometry_hash': fingerprint},
+    }).encode()))
+    return region
+
+
+@pytest.mark.parametrize('state', [None, 'queued'])
+def test_print_api_requires_a_published_revision(client, reader_user, standalone_context, state):
+    region = standalone_context
+    if state:
+        TerrainRefresh.objects.create(region=region, state=state)
+    client.force_login(reader_user)
+    response = client.get(f'/api/bosco/map-context/{region.pk}/')
+    assert response.json() == {'available': False}
+    assert response['Cache-Control'] == 'no-cache'
+
+
+def test_first_publication_ignores_standalone_vectors(standalone_context, print_map_sources):
+    region = standalone_context
+    revision = terrain_builder.build(region)
+    assert print_map_sources == [terrain_products.inputs(region)['bounds']]
+    vectors = terrain_storage.context_product_path('vectors', revision.manifest['vectors'])
+    with gzip.open(vectors) as stream:
+        assert json.load(stream)['features'][0]['properties']['layer'] == 'roads'
 
 
 def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(

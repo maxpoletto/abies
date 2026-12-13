@@ -4,15 +4,14 @@ import json
 from io import TextIOWrapper
 import numpy as np
 import rasterio
-from django.conf import settings
 from django.utils import timezone
 from rasterio.warp import transform
 from rasterio.windows import Window
 from shapely.geometry import LineString, box, mapping
 
-from apps.base.models import TerrainRefresh, TerrainRevision
+from apps.base.models import TerrainRevision
 from apps.bosco import map_context, terrain_rasters as rasters, terrain_storage as storage
-from apps.bosco.map_context_data import MapContextError, context_path, published_region_geometry, read_context
+from apps.bosco.map_context_data import SCHEMA_VERSION, MapContextError, published_region_geometry, read_context
 from config.constants import TERRAIN_CONTOUR_INTERVAL_M, TERRAIN_CONTOUR_VERSION, TERRAIN_VECTOR_VERSION
 
 
@@ -67,17 +66,14 @@ def contours(items, bounds, interval=20, progress=lambda: None):
     return result
 
 
-def build(region, captured, groups, progress=lambda: None):
+def build(region, captured, groups, progress=lambda: None, *, previous_revision=None):
     previous = None
-    job = TerrainRefresh.objects.filter(pk=region.pk).first()
-    if job and job.terrain_revision_id:
-        path = storage.revision_path(region.map_key, job.terrain_revision_id) / 'print-context.json.gz'
-    else:
-        path = context_path(settings.MAP_CONTEXT_DIR, region.map_key)
-    try:
-        previous = read_context(path)
-    except (OSError, ValueError, MapContextError):
-        pass
+    if previous_revision:
+        path = storage.revision_path(region.map_key, previous_revision) / 'print-context.json.gz'
+        try:
+            previous = read_context(path)
+        except (OSError, MapContextError):
+            pass
     bounds = captured.get('prepared_bounds', captured['bounds'])
     if previous:
         from apps.bosco.terrain_products import expanded_bounds
@@ -92,9 +88,7 @@ def build(region, captured, groups, progress=lambda: None):
         vectors = [item for item in previous['features'] if item['properties']['layer'] in ('roads', 'water')]
         timestamp = previous.get('osm_timestamp')
     else:
-        osm = map_context.fetch_osm(bounds, map_context.OVERPASS_URL)
-        if not isinstance(osm.get('elements'), list) or osm.get('remark'):
-            raise MapContextError('Incomplete OSM data')
+        osm = map_context.fetch_osm(bounds)
         vectors = map_context.osm_features(osm, bounds)
         timestamp = osm.get('osm3s', {}).get('timestamp_osm_base')
         vector_key = None
@@ -125,10 +119,10 @@ def build(region, captured, groups, progress=lambda: None):
         elif groups:
             lines = contours(finest, bounds, interval=interval, progress=progress)
         else:
-            data, transform_ = map_context.elevation_grid(bounds, None)
+            data, transform_ = map_context.elevation_grid(bounds)
             lines = map_context.contour_features(data, transform_, bounds, interval)
         _write_product('contours', contour_key, {'type': 'FeatureCollection', 'features': lines})
-    return {'type': 'FeatureCollection', 'available': True, 'schema_version': 1,
+    return {'type': 'FeatureCollection', 'available': True, 'schema_version': SCHEMA_VERSION,
             'region': region.name, 'region_key': str(region.map_key), 'bbox': bounds, 'parcel_bbox': parcel_bounds,
             'built_at': timezone.now().isoformat(), 'osm_timestamp': timestamp, 'features': [],
             'build': {'geometry_hash': fingerprint, 'buffer_m': 500, 'contour_interval_m': interval,

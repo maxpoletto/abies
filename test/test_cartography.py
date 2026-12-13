@@ -578,9 +578,10 @@ def test_pending_and_imported_walk_protect_region(client, regions, walk):
     assert region_details(client, regions[0])['deletion'] is None
 
 
-def test_rename_preserves_parcels_and_built_map_data(client, writer_user, parcels, import_parcel_map, settings):
+def test_rename_preserves_parcels_and_built_map_data(
+        client, writer_user, parcels, import_parcel_map, settings, print_map_sources):
     from apps.base.map_data import map_geojson
-    from apps.bosco.map_context_data import CONTEXT_FILE, SCHEMA_VERSION, publish_context, region_geometry
+    from apps.bosco import terrain_builder
     from apps.bosco.satellite import parcel_snapshot_key
     from apps.base.models import MapFeature
 
@@ -600,11 +601,7 @@ def test_rename_preserves_parcels_and_built_map_data(client, writer_user, parcel
     summary = json.dumps({'schema_version': 3, 'parcel_snapshot': snapshot,
                           'parcels': [key_id], 'means': {'parcels': {key_id: {'ndvi': [0.4]}}}})
     (sat / 'timeseries.json').write_text(summary)
-    fingerprint, _ = region_geometry(map_geojson(), region.name)
-    publish_context(settings.MAP_CONTEXT_DIR / str(key) / CONTEXT_FILE, {
-        'schema_version': SCHEMA_VERSION, 'region_key': str(key), 'build': {'geometry_hash': fingerprint},
-        'available': True, 'features': [],
-    })
+    terrain_builder.build(region)
     response = client.post(f'{ROOT}regions/{region.pk}/save/', {'version': 1, 'name': 'Nuova costa'},
                            content_type='application/json')
     assert response.status_code == 200

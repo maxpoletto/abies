@@ -251,11 +251,11 @@ spacing increase to bound request size and processing time.
 
   **Strati cartografici** offers **Strade e sentieri**, **Corsi e specchi
   d’acqua**, and **Curve di livello**. Available layers start checked; empty
-  layers remain disabled. The modal waits for its local context snapshot
-  before enabling download, then freezes it with the parcel data. A missing,
-  stale or failed context load leaves the plain parcel PDF available and
-  explains the unavailable layers inline. Late results after dismissal are
-  discarded. Readers have the same context access as writers.
+  layers remain disabled. The modal uses the same parcel data and print
+  layers for preview and download. If the catalog has no matching print
+  revision, the modal explains why the layers are unavailable and offers
+  the plain parcel PDF. Late results after dismissal are discarded.
+  Readers have the same context access as writers.
 
   Roads are gray, tracks/paths dashed, water blue with pale blue polygon fills
   preserving islands, and contours light brown with stronger 100 m index lines.
@@ -264,9 +264,9 @@ spacing increase to bound request size and processing time.
   parcel boundaries and labels remain visible. Parcel geometry retains its
   selected scale and extent; nearby downloaded context can occupy spare map
   space. The footer adds attribution only for selected sources and participates
-  in paper sizing. Copernicus GLO-30 is explicitly described as a roughly 30 m
-  DSM including vegetation. It supplies 20 m contours by default, not a
-  bare-earth survey. The layer controls show the built contour interval.
+  in paper sizing. Contours use the finest available DTM. The layer controls
+  show the contour interval and indicate when the worker used Copernicus
+  GLO-30, a roughly 30 m surface model that includes vegetation.
 
 - **Evoluzione**
 
@@ -746,19 +746,19 @@ mode-switch.
   content ETag; unchanged responses return 304 without a body. The browser's
   HTTP cache is not used. Unpublished roads and parcel features return 404.
 
-- **Printable-map context** — `/api/bosco/map-context/<region_id>/` serves the
-  local `MAP_CONTEXT_DIR/<map_key>/context.json.gz` to authenticated readers,
-  using gzip, ETags and conditional GET. The GeoJSON FeatureCollection includes
-  `schema_version`, `available`, `region`, `region_key`, `bbox`, `parcel_bbox`, `build`,
-  `built_at`, `osm_timestamp` and `features`. The `region` field records the name
-  at build time. The reader uses `region_key` to identify the compresa after a
-  rename. Feature `properties.layer` is
-  `roads`, `water` or `contours`; roads/water have `kind`, contours `elevation`
-  in meters. The build metadata records the parcel-geometry hash, buffer,
-  contour interval and input sources. Missing data returns `available: false`;
-  incompatible schema or changed parcel geometry adds `stale: true`. Bosco
-  offers the plain parcel map while waiting for the terrain worker to publish
-  matching context. [Print context refresh](satellite-refresh.md#printable-map-context)
+- **Printable-map context** — The terrain catalog supplies a print revision
+  and the URLs of its metadata, road and water vectors, and contours.
+  `/api/bosco/map-context/<region_id>/?revision=<uuid>` serves the metadata
+  for that revision to authenticated readers using gzip and conditional GET.
+  Omitting `revision` selects the compresa's current print revision.
+  The metadata includes the compresa's stable key, name at build time, map
+  and parcel bounds, parcel geometry hash, source credits and contour interval.
+  Vector features have a `properties.layer` of `roads`, `water` or `contours`.
+  Roads and water have a `kind`, and contours have an `elevation` in meters.
+  Missing metadata returns `available: false`. An incompatible schema or
+  changed parcel geometry adds `stale: true`. Bosco offers a plain parcel
+  map until the worker publishes matching context.
+  [Print context refresh](satellite-refresh.md#printable-map-context)
 
 - **`/api/geo/map.geojson`** serves versioned parcel boundaries from SQLite,
   including the current forest type of each linked parcel. The map revalidates

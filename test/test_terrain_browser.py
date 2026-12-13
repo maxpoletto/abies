@@ -33,7 +33,7 @@ def test_terrain_upload_in_browser(live_server, client, writer_user, parcels, se
     monkeypatch.setattr(terrain_builder, 'ensure_ingv', lambda *args: None)
     monkeypatch.setattr(satellite_refresh, 'load_credentials', lambda: None)
     monkeypatch.setattr(map_context, 'fetch_osm', lambda *args: {'elements': []})
-    monkeypatch.setattr(map_context, 'elevation_grid', lambda bounds, dem:
+    monkeypatch.setattr(map_context, 'elevation_grid', lambda bounds:
                         (np.tile(np.arange(5) * 20, (5, 1)), from_bounds(*bounds, 5, 5)))
     stopped, errors = threading.Event(), []
 

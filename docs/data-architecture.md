@@ -15,7 +15,7 @@ separate publication pointer and references reusable contour coordinates.
 External road and water coordinates are also cached by their own identity.
 The regional terrain catalog revalidates by ETag and lists these independent
 identities. Map clients keep unchanged products and replace only changed
-ones. Legacy standalone context snapshots use `MAP_CONTEXT_DIR`.
+ones.
 The read endpoint checks the parcel-geometry fingerprint and never fetches
 external data.
 The browser revalidates the catalog and print metadata through the shared

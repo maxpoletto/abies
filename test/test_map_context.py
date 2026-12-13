@@ -1,20 +1,19 @@
 """Vector-map builds are reproducible, geometrically sound and atomically served."""
 import gzip
 import json
-from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import rasterio
+from django.urls import reverse
 from rasterio.transform import from_origin
 from shapely.geometry import Point, shape
 
-from apps.base.map_keys import initial_map_key
+from apps.base.models import MapFeature
 from apps.bosco import map_context as M
-from apps.bosco.map_context_data import (
-    CONTEXT_FILE, MapContextError, publish_context, read_context, region_directory, region_geometry,
-)
+from apps.bosco import map_context_data, terrain_builder, terrain_storage
+from apps.bosco.map_context_data import MapContextError, geometry_snapshot, read_context, region_directory
 
 
 def polygon(west=16, south=38, east=16.01, north=38.01):
@@ -22,25 +21,19 @@ def polygon(west=16, south=38, east=16.01, north=38.01):
             [east, north], [west, north], [west, south]]]}
 
 
-@pytest.fixture
-def geojson():
-    return {'type': 'FeatureCollection', 'features': [
-        {'type': 'Feature', 'properties': {'layer': 'Forest'}, 'geometry': polygon()},
-    ]}
-
-
 def osm_geometry(points):
     return [{'lon': x, 'lat': y} for x, y in points]
 
 
-def test_region_extent_identity_and_safe_paths(geojson, tmp_path):
-    fingerprint, bounds = region_geometry(geojson, 'Forest')
+def test_region_extent_identity_and_safe_paths(tmp_path):
+    geometry = polygon()
+    fingerprint, bounds = geometry_snapshot([geometry], 'Forest')
     assert bounds == [16, 38, 16.01, 38.01]
     enlarged = M.buffered_bounds(bounds, 500)
     assert enlarged[0] < 16 < 16.01 < enlarged[2]
     assert enlarged[1] < 38 < 38.01 < enlarged[3]
-    geojson['features'][0]['geometry']['coordinates'][0][1][0] += .001
-    assert region_geometry(geojson, 'Forest')[0] != fingerprint
+    geometry['coordinates'][0][1][0] += .001
+    assert geometry_snapshot([geometry], 'Forest')[0] != fingerprint
     for name in ('..', '.', '../outside', '/tmp', 'nested/region'):
         with pytest.raises(MapContextError):
             region_directory(tmp_path, name)
@@ -48,7 +41,7 @@ def test_region_extent_identity_and_safe_paths(geojson, tmp_path):
     with pytest.raises(MapContextError):
         region_directory(tmp_path, 'symlink')
     with pytest.raises(MapContextError):
-        region_geometry(geojson, 'Missing')
+        geometry_snapshot([], 'Missing')
     for buffer in (-1, float('nan'), 10001):
         with pytest.raises(MapContextError):
             M.buffered_bounds(bounds, buffer)
@@ -113,47 +106,21 @@ def test_contours_interpolate_pixel_centers_and_do_not_bridge_nodata():
         with pytest.raises(MapContextError):
             M.contour_features(data, transform, [16, 38, 16.01, 38.01], interval)
     assert 'N38_00_E016_00_DEM' in M.copernicus_tiles([16, 38, 16.01, 38.01])[0]
+    assert 'S39_00_W017_00_DEM' in M.copernicus_tiles([-16.9, -38.9, -16.8, -38.8])[0]
     assert len(M.copernicus_tiles([15.99, 37.99, 16.01, 38.01])) == 4
 
 
-def test_build_atomic_reuse_and_failure_preserves_snapshot(geojson, tmp_path, monkeypatch):
-    osm = tmp_path / 'osm.json'
-    osm.write_text('{"elements": []}')
-    dem = tmp_path / 'dem.tif'
-    data = np.tile(np.arange(100, dtype=np.float32), (100, 1))
-    with rasterio.open(dem, 'w', driver='GTiff', height=100, width=100, count=1,
-                       dtype='float32', crs='EPSG:4326',
-                       transform=from_origin(15.99, 38.02, 1 / 3600, 1 / 3600)) as dataset:
-        dataset.write(data, 1)
-    output = tmp_path / 'context'
-    payload, changed = M.build_region(geojson, 'Forest', output, buffer_m=0, osm_file=osm, dem=dem)
-    assert changed and payload['features']
-    target = output / str(initial_map_key('Forest')) / CONTEXT_FILE
-    before = target.read_bytes()
-    assert read_context(target) == payload
-    assert M.build_region(geojson, 'Forest', output, buffer_m=0, osm_file=osm, dem=dem)[1] is False
-    monkeypatch.setattr(M, 'elevation_grid', Mock(side_effect=MapContextError('Offline')))
-    with pytest.raises(MapContextError):
-        M.build_region(geojson, 'Forest', output, buffer_m=0, osm_file=osm, dem=dem, force=True)
-    assert target.read_bytes() == before
-    with pytest.raises(ValueError):
-        publish_context(target, {'invalid': float('nan')})
-    assert target.read_bytes() == before
-    assert list(target.parent.glob('.context-*')) == []
+@pytest.fixture
+def published_context(parcels, print_map_sources):
+    region = parcels[0].region
+    feature = MapFeature.objects.create(parcel=parcels[0], geometry=polygon())
+    revision = terrain_builder.build(region)
+    target = terrain_storage.revision_path(region.map_key, revision.pk) / 'print-context.json.gz'
+    return region, feature, target
 
 
-@pytest.mark.django_db
-def test_context_reader_access_conditional_get_and_stale_geometry(client, reader_user, regions, settings):
-    from django.urls import reverse
-    region = regions[0]
-    geojson = {'features': [{'properties': {'layer': region.name}, 'geometry': polygon()}]}
-    from apps.base.models import MapFeature
-    feature = MapFeature.objects.create(members={'type': 'Feature', 'properties': {'layer': region.name}},
-                                        geometry=polygon())
-    target = settings.MAP_CONTEXT_DIR / str(region.map_key) / CONTEXT_FILE
-    fingerprint = region_geometry(geojson, region.name)[0]
-    publish_context(target, {'available': True, 'schema_version': 1, 'region_key': str(region.map_key),
-                            'build': {'geometry_hash': fingerprint}, 'features': []})
+def test_context_reader_access_conditional_get_and_stale_geometry(client, reader_user, published_context):
+    region, feature, target = published_context
     url = reverse('bosco-map-context', args=[region.id])
     assert client.get(url).status_code == 302
     client.force_login(reader_user)
@@ -170,64 +137,27 @@ def test_context_reader_access_conditional_get_and_stale_geometry(client, reader
     assert client.get(reverse('bosco-map-context', args=[999999])).status_code == 404
 
 
-@pytest.mark.django_db
-def test_context_request_streams_the_snapshot_it_validated(client, reader_user, regions, settings, monkeypatch):
-    from django.urls import reverse
-
-    from apps.base.models import MapFeature
-    from apps.bosco import map_context_data as storage
-
-    region = regions[0]
-    feature = {'properties': {'layer': region.name}, 'geometry': polygon()}
-    MapFeature.objects.create(members={'properties': feature['properties']}, geometry=feature['geometry'])
-    fingerprint, _ = region_geometry({'features': [feature]}, region.name)
-    target = settings.MAP_CONTEXT_DIR / str(region.map_key) / CONTEXT_FILE
-    snapshot = {'schema_version': 1, 'region_key': str(region.map_key), 'available': True,
-                'build': {'geometry_hash': fingerprint}, 'features': []}
+def test_context_request_streams_the_snapshot_it_validated(client, reader_user, published_context, monkeypatch):
+    region, _, target = published_context
+    snapshot = read_context(target)
     replacement = {**snapshot, 'build': {'geometry_hash': 'wrong-geometry'}}
-    publish_context(target, snapshot)
-    read_stream = storage.read_context_stream
+    read_stream = map_context_data.read_context_stream
 
     def replace_after_read(stream):
         result = read_stream(stream)
-        publish_context(target, replacement)
+        incoming = target.with_suffix('.tmp')
+        incoming.write_bytes(gzip.compress(json.dumps(replacement).encode()))
+        incoming.replace(target)
         return result
 
     url = reverse('bosco-map-context', args=[region.pk])
     client.force_login(reader_user)
     with monkeypatch.context() as race:
-        race.setattr(storage, 'read_context_stream', replace_after_read)
+        race.setattr(map_context_data, 'read_context_stream', replace_after_read)
         response = client.get(url)
         assert response.status_code == 200
         assert json.loads(gzip.decompress(b''.join(response.streaming_content))) == snapshot
     assert client.get(url).json() == {'available': False, 'stale': True}
-
-
-def test_command_builds_selected_regions_and_keeps_reusable_output(db, geojson, tmp_path, monkeypatch):
-    from django.core.management import call_command, CommandError
-    from apps.base.models import Region
-    from apps.bosco.management.commands import build_map_context as command
-    source = tmp_path / 'geo.json'
-    source.write_text(json.dumps(geojson))
-    builder = Mock(return_value=({'features': []}, True))
-    monkeypatch.setattr(command, 'build_region', builder)
-    call_command('build_map_context', geojson=source, output_dir=tmp_path / 'output', region=['Forest'])
-    assert builder.call_args.args[:2] == (geojson, 'Forest')
-    assert builder.call_args.kwargs['buffer_m'] == 500
-    assert builder.call_args.kwargs['interval'] == 20
-    assert builder.call_args.kwargs['region_key'] == initial_map_key('Forest')
-    region = Region.objects.create(name='Old name')
-    region.name = 'Forest'
-    region.save()
-    call_command('build_map_context', geojson=source, output_dir=tmp_path / 'output')
-    assert builder.call_args.kwargs['region_key'] == region.map_key
-    builder.side_effect = MapContextError('Remote data incomplete')
-    with pytest.raises(CommandError, match='incomplete'):
-        call_command('build_map_context', geojson=source, output_dir=tmp_path / 'output')
-    geojson['features'][0]['properties']['layer'] = 'Old name'
-    source.write_text(json.dumps(geojson))
-    with pytest.raises(CommandError, match='Forest'):
-        call_command('build_map_context', geojson=source, output_dir=tmp_path / 'output')
 
 
 @pytest.mark.parametrize('payload', [[], {}, {'elements': None}, {'elements': [], 'remark': 'timeout'}])
@@ -285,23 +215,16 @@ def test_water_relation_without_outer_boundary_is_rejected():
         M.osm_features({'elements': [relation]}, [16, 38, 16.01, 38.01])
 
 
-def test_geometry_identity_handles_multipart_order_and_rejects_nonpolygons(geojson):
-    first = geojson['features'][0]
-    second = {'properties': {'layer': 'Forest'}, 'geometry': {'type': 'MultiPolygon',
-              'coordinates': [polygon(16.02, 38.02, 16.03, 38.03)['coordinates']]}}
-    geojson['features'].append(second)
-    fingerprint, bounds = region_geometry(geojson, 'Forest')
+def test_geometry_identity_handles_multipart_order_and_rejects_nonpolygons():
+    first = polygon()
+    second = {'type': 'MultiPolygon', 'coordinates': [polygon(16.02, 38.02, 16.03, 38.03)['coordinates']]}
+    fingerprint, bounds = geometry_snapshot([first, second], 'Forest')
     assert bounds == [16, 38, 16.03, 38.03]
-    geojson['features'].reverse()
-    first['properties']['parcel'] = 'Renamed'
-    assert region_geometry(geojson, 'Forest')[0] == fingerprint
-    first['geometry'] = {'type': 'Point', 'coordinates': [16, 38]}
+    assert geometry_snapshot([second, first], 'Renamed')[0] == fingerprint
     with pytest.raises(MapContextError, match='polygons'):
-        region_geometry(geojson, 'Forest')
-    geojson['features'] = [{'properties': {'layer': 'Forest'},
-                           'geometry': {'type': 'Polygon', 'coordinates': []}}]
+        geometry_snapshot([{'type': 'Point', 'coordinates': [16, 38]}], 'Forest')
     with pytest.raises(MapContextError, match='Empty'):
-        region_geometry(geojson, 'Forest')
+        geometry_snapshot([{'type': 'Polygon', 'coordinates': []}], 'Forest')
 
 
 @pytest.mark.parametrize('bounds', [[16, 38, 16, 38.01], [16, 90, 16.01, 91],
@@ -316,9 +239,10 @@ def test_invalid_extents_are_rejected(bounds):
 def test_elevation_input_failures_and_limits(tmp_path, monkeypatch):
     with pytest.raises(MapContextError, match='four million'):
         M.elevation_grid([16, 38, 20, 40])
-    with pytest.raises(MapContextError, match='download/read failed'):
-        M.elevation_grid([16, 38, 16.01, 38.01], tmp_path / 'missing.tif')
     dem = tmp_path / 'input.tif'
+    monkeypatch.setattr(M, 'copernicus_tiles', lambda bounds: [dem])
+    with pytest.raises(MapContextError, match='download/read failed'):
+        M.elevation_grid([16, 38, 16.01, 38.01])
     for crs, data, message in [
         ('EPSG:3857', np.ones((10, 10), dtype='float32'), 'WGS84'),
         ('EPSG:4326', np.full((10, 10), -32767, dtype='float32'), 'full extent'),
@@ -328,55 +252,16 @@ def test_elevation_input_failures_and_limits(tmp_path, monkeypatch):
                            transform=from_origin(16, 38.01, .001, .001)) as dataset:
             dataset.write(data, 1)
         with pytest.raises(MapContextError, match=message):
-            M.elevation_grid([16, 38, 16.01, 38.01], dem)
-    assert 'S39_00_W017_00_DEM' in M.copernicus_tiles([-16.9, -38.9, -16.8, -38.8])[0]
+            M.elevation_grid([16, 38, 16.01, 38.01])
     with pytest.raises(MapContextError, match='Too many'):
         M.contour_features(np.array([[0, 10000], [0, 10000]]),
                            from_origin(16, 38.01, .001, .001), [16, 38, 16.01, 38.01], 1)
 
 
-def test_default_source_build_rebuilds_changed_metadata_and_rejects_partial_osm(geojson, tmp_path, monkeypatch):
-    fetch = Mock(return_value={'elements': [], 'osm3s': {'timestamp_osm_base': '2026-11-16T00:00:00Z'}})
-    monkeypatch.setattr(M, 'fetch_osm', fetch)
-    monkeypatch.setattr(M, 'elevation_grid', Mock(return_value=(
-        np.tile(np.arange(5) * 20, (5, 1)), from_origin(16, 38.01, .001, .001))))
-    payload, _ = M.build_region(geojson, 'Forest', tmp_path)
-    assert payload['build']['dem_source'] == 'copernicus-glo-30'
-    assert payload['osm_timestamp'] == '2026-11-16T00:00:00Z'
-    target = tmp_path / str(initial_map_key('Forest')) / CONTEXT_FILE
-    previous = dict(payload, schema_version=0)
-    publish_context(target, previous)
-    assert M.build_region(geojson, 'Forest', tmp_path)[1] is True
-    assert fetch.call_count == 2
-    osm = tmp_path / 'partial.json'
-    osm.write_text('{"elements": [], "remark": "timeout"}')
-    with pytest.raises(MapContextError, match='Incomplete OSM'):
-        M.build_region(geojson, 'Forest', tmp_path, osm_file=osm)
-
-
-def test_corrupt_snapshots_and_failed_publication_keep_previous_file(tmp_path, monkeypatch):
-    from apps.bosco import map_context_data as storage
-    target = tmp_path / CONTEXT_FILE
-    publish_context(target, {'ready': True})
-    previous = target.read_bytes()
-    monkeypatch.setattr(storage.os, 'replace', Mock(side_effect=OSError('No space')))
-    with pytest.raises(OSError, match='No space'):
-        publish_context(target, {'ready': False})
-    assert target.read_bytes() == previous
-    assert not list(tmp_path.glob('.context-*'))
-    with gzip.open(target, 'wt') as stream:
-        json.dump([], stream)
-    with pytest.raises(MapContextError, match='Invalid map context'):
-        read_context(target)
-
-
-@pytest.mark.django_db
-def test_context_corrupt_file_falls_back_to_plain_map(client, reader_user, regions, settings):
-    from django.urls import reverse
-    region = regions[0]
-    target = settings.MAP_CONTEXT_DIR / str(region.map_key) / CONTEXT_FILE
-    target.parent.mkdir(parents=True)
-    target.write_bytes(b'Not a gzip file')
+@pytest.mark.parametrize('content', [b'Not a gzip file', gzip.compress(b'[]')])
+def test_context_corrupt_file_falls_back_to_plain_map(client, reader_user, published_context, content):
+    region, _, target = published_context
+    target.write_bytes(content)
     client.force_login(reader_user)
     response = client.get(reverse('bosco-map-context', args=[region.id]))
     assert response.json() == {'available': False, 'stale': True}

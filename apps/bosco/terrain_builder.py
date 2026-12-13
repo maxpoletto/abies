@@ -119,8 +119,10 @@ def build(region, progress=lambda: None):
         adopt_contours = bool(old_layers and active[finest].pk == adopted.get(finest)
                               and finest == min(old_layers, key=lambda layer: layer['resolution'])['key'])
     with storage.staging() as stage:
-        payload = terrain_context.build(region, {**captured, 'prepared_bounds': prepared,
-                                                 'adopt_contours': adopt_contours}, usable, progress)
+        payload = terrain_context.build(
+            region, {**captured, 'prepared_bounds': prepared, 'adopt_contours': adopt_contours},
+            usable, progress, previous_revision=job.terrain_revision_id if job else None,
+        )
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)
         return products.publish(region, stage, captured, {'layers': [], 'products': product_ids,

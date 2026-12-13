@@ -3,9 +3,6 @@ CANONICAL_DIR ?= data/canonical
 SATELLITE_DIR ?= data/satellite
 MAP_GEOJSON ?= $(CANONICAL_DIR)
 SATELLITE_GEOJSON ?=
-MAP_CONTEXT_DIR ?= data/map-context
-MAP_CONTEXT_GEOJSON ?=
-MAP_CONTEXT_ARGS ?=
 SATELLITE_ENV_FILE ?= compose/.env.satellite
 BRANDING_DIR ?= data/branding
 LOCAL_ENV_FILE ?= compose/.env.local
@@ -46,7 +43,6 @@ SATELLITE_MANAGE = $(LOCAL_ENV) $(SATELLITE_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHO
         check-remote sync-canonical-dev sync-canonical-prod sync-canonical \
         sync-branding collectstatic minify update-vendor check-vendor \
         lock-dependencies upgrade-dependencies audit-dependencies clean reset-schema docker-prune \
-        map-context sync-map-context-dev sync-map-context-prod sync-map-context \
         satellite satellite-dates satellite-fetch satellite-precompute \
         sync-satellite-dev sync-satellite-prod sync-satellite sync-data-dev sync-data-prod sync-data
 
@@ -82,11 +78,6 @@ help:
 	@echo "  make lock-dependencies               Regenerate Python locks on Python 3.14"
 	@echo "  make upgrade-dependencies            Upgrade Python locks within approved ranges"
 	@echo "  make audit-dependencies              Audit locked Python dependencies"
-	@echo ""
-	@echo "  Printable-map context (legacy)"
-	@echo "  make map-context                     Build roads, water and elevation contours"
-	@echo "  make sync-map-context-dev / sync-map-context-prod"
-	@echo "                                       Copy the generated MAP_CONTEXT_DIR"
 	@echo ""
 	@echo "  Standalone satellite data (legacy)"
 	@echo "  make satellite                       Build dates, rasters and summaries using SATELLITE_ENV_FILE"
@@ -389,25 +380,6 @@ reset-schema: clean
 
 docker-prune:
 	docker --context "$(ABIES_DOCKER_CONTEXT)" image prune
-
-# Printable-map context (legacy)
-
-map-context:
-	$(MANAGE) build_map_context $(if $(MAP_CONTEXT_GEOJSON),--geojson "$(MAP_CONTEXT_GEOJSON)") --output-dir "$(MAP_CONTEXT_DIR)" $(MAP_CONTEXT_ARGS)
-
-sync-map-context-dev:
-	$(MAKE) sync-map-context INSTANCE=dev
-
-sync-map-context-prod:
-	$(MAKE) sync-map-context INSTANCE=prod
-
-sync-map-context: check-remote
-	@test -d "$(MAP_CONTEXT_DIR)" || { echo "error: MAP_CONTEXT_DIR='$(MAP_CONTEXT_DIR)' does not exist" >&2; exit 1; }
-	@test "$(INSTANCE)" = "dev" -o "$(INSTANCE)" = "prod" || { echo "usage: make sync-map-context INSTANCE=<dev|prod>" >&2; exit 1; }
-	ssh "$(REMOTE)" "sudo mkdir -p /var/lib/abies-$(INSTANCE)/data/map-context"
-	rsync -rlt --delete --rsync-path="sudo rsync" "$(MAP_CONTEXT_DIR)/" "$(REMOTE):/var/lib/abies-$(INSTANCE)/data/map-context/"
-	ssh "$(REMOTE)" "sudo chown -R $(REMOTE_ABIES_USER):$(REMOTE_ABIES_GROUP) /var/lib/abies-$(INSTANCE)/data/map-context"
-	ssh "$(REMOTE)" "sudo chmod -R u=rwX,g=rX,o= /var/lib/abies-$(INSTANCE)/data/map-context"
 
 # Standalone satellite data (legacy)
 

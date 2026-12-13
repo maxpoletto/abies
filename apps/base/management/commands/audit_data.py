@@ -183,10 +183,6 @@ class Command(BaseCommand):
     def _terrain(self, region, job):
         status = _print_status(region, job.terrain_revision if job else None)
         self.stdout.write(f'  Print context: {status}')
-        flat = map_context_data.context_path(settings.MAP_CONTEXT_DIR, region.map_key)
-        if flat.is_file():
-            action = 'review for archival' if status == 'current' else 'keep until verified'
-            self.stdout.write(f'  map-context/ standalone file: {action}')
         for layer in TerrainLayer.objects.filter(region=region, active=True).order_by('key'):
             state = 'present' if terrain_products.layer_ready(layer) else 'incomplete'
             self.stdout.write(f'  Hillshade {layer.key}: {state}')

@@ -103,7 +103,7 @@ class DeployGitRemoteTests(unittest.TestCase):
 
 class DataTransferTests(unittest.TestCase):
     def test_sync_requires_a_destination_before_reading_local_data(self):
-        for target in ('sync-canonical', 'sync-satellite', 'sync-map-context'):
+        for target in ('sync-canonical', 'sync-satellite'):
             with self.subTest(target=target), tempfile.TemporaryDirectory() as work:
                 result = subprocess.run(
                     ['make', '-f', ROOT / 'Makefile', target, 'INSTANCE=dev', 'REMOTE='],

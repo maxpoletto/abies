@@ -1,9 +1,6 @@
 """Build local OSM roads/water and Copernicus DSM contour vectors."""
 from contextlib import ExitStack
-from datetime import datetime, timezone
-import json
 import math
-from pathlib import Path
 
 import contourpy
 from geographiclib.geodesic import Geodesic
@@ -15,11 +12,7 @@ from shapely import make_valid
 from shapely.geometry import LineString, Polygon, box, mapping
 from shapely.ops import polygonize_full, unary_union
 
-from apps.base.map_keys import initial_map_key
-from .map_context_data import (
-    SCHEMA_VERSION, MapContextError, context_is_current, context_matches, context_path,
-    publish_context, published_region_geometry, read_context, region_geometry,
-)
+from .map_context_data import MapContextError
 
 OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 COPERNICUS_URL = 'https://copernicus-dem-30m.s3.amazonaws.com'
@@ -59,9 +52,9 @@ def overpass_query(bounds):
     )
 
 
-def fetch_osm(bounds, endpoint=OVERPASS_URL):
+def fetch_osm(bounds):
     try:
-        response = requests.post(endpoint, data={'data': overpass_query(bounds)},
+        response = requests.post(OVERPASS_URL, data={'data': overpass_query(bounds)},
                                  headers={'User-Agent': 'Abies map-context builder'}, timeout=(15, 120))
         response.raise_for_status()
         payload = response.json()
@@ -160,11 +153,11 @@ def copernicus_tiles(bounds):
     return urls
 
 
-def elevation_grid(bounds, dem=None):
+def elevation_grid(bounds):
     """Read only COG windows for this extent; no account or entire tile download."""
     if (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) * 3600 ** 2 > 4_000_000:
         raise MapContextError('Elevation extent exceeds four million cells')
-    sources = [str(dem)] if dem else copernicus_tiles(bounds)
+    sources = copernicus_tiles(bounds)
     try:
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
                           GDAL_HTTP_TIMEOUT='90', GDAL_HTTP_MAX_RETRY='2'):
@@ -201,46 +194,3 @@ def contour_features(data, transform, bounds, interval, *, simplify_tolerance=.0
             for part in _parts(line, 'LineString'):
                 features.append(_feature(part, {'layer': 'contours', 'elevation': elevation}))
     return features
-
-
-def build_region(geojson, region, output_dir, *, region_key=None, buffer_m=500, interval=20,
-                 osm_file=None, dem=None, force=False, endpoint=OVERPASS_URL):
-    return _build_context(region, output_dir, region_geometry(geojson, region),
-                          region_key=region_key or initial_map_key(region), buffer_m=buffer_m,
-                          interval=interval, osm_file=osm_file, dem=dem, force=force, endpoint=endpoint)
-
-
-def ensure_context(region, output_dir):
-    """Keep an existing compatible snapshot, including one built by hand."""
-    snapshot = published_region_geometry(region)
-    if not context_is_current(region, output_dir, snapshot=snapshot):
-        _build_context(region.name, output_dir, snapshot, region_key=region.map_key, force=True)
-
-
-def _build_context(region, output_dir, snapshot, *, region_key, buffer_m=500, interval=20,
-                   osm_file=None, dem=None, force=False, endpoint=OVERPASS_URL):
-    fingerprint, parcel_bounds = snapshot
-    bounds = buffered_bounds(parcel_bounds, buffer_m)
-    key = str(region_key)
-    target = context_path(output_dir, key)
-    parameters = {'geometry_hash': fingerprint, 'buffer_m': buffer_m, 'contour_interval_m': interval,
-                  'dem_source': str(dem) if dem else 'copernicus-glo-30',
-                  'osm_source': str(osm_file) if osm_file else endpoint}
-    if target.is_file() and not force:
-        previous = read_context(target)
-        if context_matches(previous, key, fingerprint) and previous.get('build') == parameters:
-            return previous, False
-    osm = json.loads(Path(osm_file).read_text()) if osm_file else fetch_osm(bounds, endpoint)
-    if not isinstance(osm.get('elements'), list) or osm.get('remark'):
-        raise MapContextError('Incomplete OSM data')
-    features = osm_features(osm, bounds)
-    data, transform = elevation_grid(bounds, dem)
-    features.extend(contour_features(data, transform, bounds, interval))
-    payload = {'type': 'FeatureCollection', 'available': True, 'schema_version': SCHEMA_VERSION,
-               'region': region, 'region_key': key,
-               'bbox': bounds, 'parcel_bbox': parcel_bounds, 'build': parameters,
-               'built_at': datetime.now(timezone.utc).isoformat(),
-               'osm_timestamp': osm.get('osm3s', {}).get('timestamp_osm_base'),
-               'features': features}
-    publish_context(target, payload)
-    return payload, True
