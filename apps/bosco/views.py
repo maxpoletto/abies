@@ -31,7 +31,7 @@ from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.idempotency import begin_nonce_write
 from apps.base.species import selectable_species
 from apps.base.digests import (
-    build_observation_record, build_parcel_record, build_preserved_tree_record,
+    PRESERVED_TREE_COLUMNS, build_observation_record, build_parcel_record, build_preserved_tree_record,
     mark_stale, serve_digest,
 )
 from apps.base.http import (
@@ -65,7 +65,7 @@ from apps.bosco.parcel_metadata import parse_parcel_metadata, render_parcel_meta
 from apps.bosco.satellite_data import PARCEL_SCHEMA_VERSION, parcel_snapshot_key
 from config import strings as S
 from config.constants import (
-    BOSCO_TREE_DIGESTS, DIGEST_FUTURE_PRODUCTION, DIGEST_OBSERVATIONS,
+    BOSCO_DENDROMETRY_DIGESTS, BOSCO_TREE_DIGESTS, COLUMNS, DIGEST_FUTURE_PRODUCTION, DIGEST_OBSERVATIONS,
     DIGEST_PARCEL_DENDROMETRY, DIGEST_PARCEL_DENDROMETRY_POINTS,
     DIGEST_PARCELS, DIGEST_PRESERVED_TREES,
     FIELD_ACC_M, FIELD_ARCHIVED, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CHECKSUM,
@@ -74,7 +74,7 @@ from config.constants import (
     FIELD_H_MEASURED, FIELD_HEIGHT_PX, FIELD_ID, FIELD_LAT, FIELD_LON, FIELD_NAME,
     FIELD_NOTE, FIELD_NUMBER, FIELD_OPERATOR, FIELD_ORIGINAL_FILENAME,
     FIELD_PARCEL_ID, FIELD_PHOTOS, FIELD_REGION_ID, FIELD_SIZE_BYTES, FIELD_SOURCE,
-    FIELD_SPECIES_ID, FIELD_TAKEN_AT, FIELD_TEXT, FIELD_THUMBNAIL_URL, FIELD_URL, FIELD_WIDTH_PX, HTML,
+    FIELD_SPECIES_ID, FIELD_TAKEN_AT, FIELD_TEXT, FIELD_THUMBNAIL_URL, FIELD_URL, FIELD_WIDTH_PX, HTML, MESSAGE,
     ROW_ID, ROWS, STATUS, STATUS_NOT_FOUND, VERSION,
 )
 
@@ -883,21 +883,23 @@ def pai_save_view(request):
             )
             tree.species_id = values[FIELD_SPECIES_ID]
             tree.estimated_birth_year = values[FIELD_ESTIMATED_BIRTH_YEAR]
-            tree.coppice = False
             tree.version += 1
             tree.save()
             if pai.sample.date != values[FIELD_DATE]:
                 pai.sample = _pai_sample(values[FIELD_DATE])
             pai.parcel_id = values[FIELD_PARCEL_ID]
-            pai.number = values[FIELD_NUMBER]
+            # The PAI form edits the parcel number, not a survey's local sequence.
             pai.preserved_number = values[FIELD_NUMBER]
             pai.d_cm = values[FIELD_D_CM]
-            pai.h_m = values[FIELD_H_M]
-            pai.h_measured = values[FIELD_H_MEASURED]
-            pai.lat = values[FIELD_LAT]
-            pai.lon = values[FIELD_LON]
-            pai.acc_m = values[FIELD_ACC_M]
-            pai.operator = values[FIELD_OPERATOR]
+            if pai.h_m != values[FIELD_H_M]:
+                pai.h_m = values[FIELD_H_M]
+                pai.h_measured = values[FIELD_H_MEASURED]
+            position = values[FIELD_LAT], values[FIELD_LON]
+            if FIELD_ACC_M in body or position != (pai.lat, pai.lon):
+                pai.acc_m = values[FIELD_ACC_M]
+            pai.lat, pai.lon = position
+            if FIELD_OPERATOR in body:
+                pai.operator = values[FIELD_OPERATOR]
             pai.note = values[FIELD_NOTE]
             pai.version += 1
             pai.save()
@@ -923,36 +925,72 @@ def pai_save_view(request):
 @login_required
 @require_writer
 @require_POST
-def pai_delete_view(request):
+def pai_delete_view(request, *, preview=False):
     body, error = parse_json_body(request)
     if error:
         return error
-    row_id = int_or_none(body.get(ROW_ID))
-    if row_id is None:
-        raise Http404
-
-    begin_nonce_write(request)
+    region_id = int_or_none(body.get(FIELD_REGION_ID))
+    if not region_id or ROWS not in body:
+        return validation_error([S.ERR_DELETE_SELECTION_INVALID])
+    rows, error = parse_delete_rows(body)
+    if error:
+        return error
+    current = _preserved_tree_qs().filter(parcel__region_id=region_id)
+    if not preview:
+        begin_nonce_write(request)
     with transaction.atomic():
-        pai = _preserved_tree_qs(for_update=True).filter(id=row_id).first()
-        if pai is None:
-            raise Http404
-        if pai.version != submitted_version(body):
-            fresh_pai = _preserved_tree_qs().get(id=pai.id)
-            return conflict_response(
-                data_id=DIGEST_PRESERVED_TREES, row_id=fresh_pai.id,
-                record=build_preserved_tree_record(fresh_pai),
+        if preview:
+            selected = list(current.filter(pk__in=rows))
+            if len(selected) != len(rows):
+                return JsonResponse({STATUS: STATUS_NOT_FOUND, MESSAGE: S.ERR_PAI_HISTORY_CHANGED}, status=404)
+            for pai in selected:
+                if pai.version != submitted_version(rows[pai.pk]):
+                    return conflict_response(data_id=DIGEST_PRESERVED_TREES, row_id=pai.pk,
+                                             record=build_preserved_tree_record(pai))
+        else:
+            selected, error = lock_delete_rows(
+                current, rows, data_id=DIGEST_PRESERVED_TREES, record_fn=build_preserved_tree_record,
             )
-        survey_id = pai.sample.survey_id
-        pai.delete()
-        _mark_pai_tree_write_stale({survey_id})
+            if error:
+                return error
 
-    return success_response(
-        request, body, data_id=DIGEST_PRESERVED_TREES, row_id=row_id,
-        deletes=[row_delete(DIGEST_PRESERVED_TREES, row_id)],
-        invalidates={FIELD_DATA_IDS: [
-            DIGEST_PARCELS, f'sampled_trees_{survey_id}',
-        ]},
-    )
+        # A physical tree can also have earlier observations without a PAI number.
+        tree_ids = {pai.tree_id for pai in selected}
+        history = list(TreeSample.objects.filter(tree_id__in=tree_ids)
+                       .select_related('sample__survey', 'tree', 'parcel').order_by('pk'))
+        if any(ts.parcel.region_id != region_id for ts in history):
+            return validation_error([S.ERR_PAI_MULTIPLE_REGIONS])
+        # An edit may have given a tree a second parcel/number in the current list.
+        visible = list(current.filter(tree_id__in=tree_ids).order_by('pk'))
+        surveys = {ts.sample.survey_id: ts.sample.survey.name for ts in history}
+        snapshot = [
+            (ts.pk, ts.version, ts.tree_id, ts.tree.version, ts.sample_id,
+             ts.sample.survey_id, ts.sample.date.isoformat(), ts.parcel_id, ts.preserved_number)
+            for ts in history
+        ]
+        checksum = hashlib.sha256(json.dumps([snapshot, surveys]).encode()).hexdigest()
+        if preview:
+            message = S.PAI_DELETE_WARNING.format(
+                count=len(history), surveys=', '.join(sorted(surveys.values())),
+            )
+            return JsonResponse({
+                FIELD_CHECKSUM: checksum, MESSAGE: message, COLUMNS: PRESERVED_TREE_COLUMNS,
+                ROWS: [build_preserved_tree_record(pai) for pai in visible],
+            })
+        if body.get(FIELD_CHECKSUM) != checksum:
+            return validation_error([S.ERR_PAI_HISTORY_CHANGED])
+
+        TreeSample.objects.filter(tree_id__in=tree_ids).delete()
+        Tree.delete_unreferenced(tree_ids)
+        _mark_pai_tree_write_stale(surveys)
+        return success_response(
+            request, body, data_id=DIGEST_PRESERVED_TREES,
+            deletes=[row_delete(DIGEST_PRESERVED_TREES, pai.pk) for pai in visible],
+            invalidates={FIELD_DATA_IDS: [
+                DIGEST_PARCELS, 'samples', 'surveys', *BOSCO_DENDROMETRY_DIGESTS,
+                *(f'sampled_trees_{pk}' for pk in sorted(surveys)),
+            ]},
+        )
 
 
 @login_required

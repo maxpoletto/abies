@@ -1195,9 +1195,7 @@ def mark_delete_view(request):
         deletes = [row_delete(f'mark_trees_{tm.harvest_plan_item_id}', tm.pk) for tm in objects]
         for tm in objects:
             tm.delete()
-        # Trees reused by measurements or other marks remain live.
-        Tree.objects.filter(pk__in=tree_ids, treemark__isnull=True,
-                            treesample__isnull=True).delete()
+        Tree.delete_unreferenced(tree_ids)
         for item_id in sorted(item_ids):
             _rematerialize_volume_marked(item_id)
         dependencies = marked_tree_dependencies(item_ids)

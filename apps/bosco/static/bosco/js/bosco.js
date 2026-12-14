@@ -39,7 +39,8 @@ import { BoscoRoads } from './bosco-roads.js';
 import { showRoadDetail } from './bosco-road-detail.js';
 import { FIT_PADDING, ParcelMap, parcelTooltipContent } from '../../base/js/parcel-map.js';
 import { mapColor, observationMarkerStyle, parcelBoundaryStyle, parcelStyle, preservedTreeStyle } from '../../base/js/map-palette.js';
-import { observationTable } from './bosco-observation-table.js';
+import { OBSERVATION_DELETE_URL, measuredLabel, pointTable } from './bosco-point-table.js';
+import { treeTooltipContent } from '../../base/js/tree-points-map.js';
 import { createPage, navigateWithParams } from '../../base/js/page-sync.js';
 import {
   deleteRowWithVersion, fetchModalForm, formSubmitControls, interceptSubmit,
@@ -135,10 +136,8 @@ const OBSERVATIONS_URL = '/api/bosco/observations/data/';
 const OBSERVATION_DETAIL_URL = id => `/api/bosco/observations/${id}/detail/`;
 const OBSERVATION_FORM_URL = '/api/bosco/observations/form/';
 const OBSERVATION_SAVE_URL = '/api/bosco/observations/save/';
-const OBSERVATION_DELETE_URL = '/api/bosco/observations/delete/';
 const PAI_FORM_URL = '/api/bosco/pai/form/';
 const PAI_SAVE_URL = '/api/bosco/pai/save/';
-const PAI_DELETE_URL = '/api/bosco/pai/delete/';
 const PRELIEVI_ID = 'prelievi';
 const PRELIEVI_URL = '/api/prelievi/data/';
 const ROADS_ID = 'roads';
@@ -283,12 +282,12 @@ let satelliteLoad = null;
 let satelliteRasterOverlay = null;
 let rasterTooltipContext = null;
 let rawRasterCache = new Map();
-let paiMarkerLayer = null;
-let observationMarkerLayer = null;
-let observationList = null;
-let observationScope = null;
+let localPai = null;
+let pointMarkerLayer = null;
+let pointList = null;
+let pointScope = null;
 let localObservations = null;
-const observationPoints = new Map();
+const pointLocations = new Map();
 let parcelsGeo = null;
 let map = null;
 let mapRegionId = null;
@@ -461,8 +460,8 @@ function destroyPage() {
   detailLocator = null;
   planSource?.destroy();
   planSource = null;
-  closeObservationTable();
-  localObservations = null;
+  closePointTable();
+  localPai = localObservations = null;
   destroyMap();
   const el = document.getElementById('content');
   el.classList.remove('bosco-content');
@@ -502,8 +501,8 @@ function destroyPage() {
   speciesNames = [];
   dendrometryPointsData = preservedData = observationsData = parcelsGeo = null;
   satelliteData = satelliteRegionId = satelliteLoad = null;
-  satelliteRasterOverlay = rasterTooltipContext = paiMarkerLayer = null;
-  observationMarkerLayer = null;
+  satelliteRasterOverlay = rasterTooltipContext = null;
+  pointMarkerLayer = null;
   rawRasterCache = new Map();
   regions = [];
   regionById = new Map();
@@ -519,6 +518,10 @@ function onRoadsUpdate(data) {
 }
 
 function onParcelsUpdate(data) {
+  if (!data) {
+    cache.load(PARCELS_ID).catch(() => showError(S.ERROR_NETWORK));
+    return;
+  }
   parcelsData = data;
   rebuildRegionIndex();
   buildRegionOptions();
@@ -570,6 +573,7 @@ function onDendrometryPointsUpdate(data) {
 }
 
 function onPreservedUpdate(data) {
+  localPai = null;
   preservedData = data;
   renderPaiMode();
 }
@@ -719,10 +723,10 @@ function wireControls() {
     else params.set('oa', event.target.value);
     navigateWithParams(PAGE_PATH, params);
   });
-  root.querySelector('[data-action="observation-list"]').addEventListener('click', toggleObservationList);
-  root.querySelector('[data-action="clear-observation-search"]').addEventListener('click', () => {
+  root.querySelector('[data-action="point-list"]').addEventListener('click', togglePointList);
+  root.querySelector('[data-action="clear-point-search"]').addEventListener('click', () => {
     const params = new URLSearchParams(location.search);
-    params.delete('of');
+    params.delete(currentState.pointPrefix + 'f');
     navigateWithParams(PAGE_PATH, params);
   });
   observationMonthFromInput.addEventListener('change', updateObservationMonthParams);
@@ -734,8 +738,10 @@ function wireControls() {
       navigateWithParams(PAGE_PATH, params);
     });
   }
-  root?.querySelector('[data-action="add-observation"]')
-    ?.addEventListener('click', () => showObservationForm());
+  root.querySelector('[data-action="add-point"]')?.addEventListener('click', () => {
+    if (currentState.mode === MODE_PAI) showPaiForm();
+    else showObservationForm();
+  });
 }
 
 function updateEvolutionDateParam(key, input) {
@@ -781,8 +787,6 @@ function wireDetailControls() {
   root.querySelector('[data-role="all-dendrometry"]').addEventListener('change', event => {
     setDendrometrySpeciesFilter(event.target.checked ? null : []);
   });
-  root?.querySelector('[data-action="add-pai"]')
-    ?.addEventListener('click', () => showPaiForm());
 }
 
 function applyParams(params) {
@@ -815,10 +819,10 @@ function applyParams(params) {
   if (state.mode === MODE_EVOLUTION) renderEvolutionMode();
   else clearEvolutionLegend();
   syncDetailOverlay(state);
+  root.querySelector('.bosco-point-controls').hidden = ![MODE_PAI, MODE_OBSERVATIONS].includes(state.mode);
   if (state.mode === MODE_PAI) renderPaiMode();
-  else clearPaiMarkers();
-  if (state.mode === MODE_OBSERVATIONS) renderObservationsMode();
-  else closeObservationTable();
+  else if (state.mode === MODE_OBSERVATIONS) renderObservationsMode();
+  else closePointTable();
 
   canonicalizeURL(state);
 }
@@ -942,6 +946,8 @@ function renderMap(state) {
   const roads = roadFeatures.filter(f => f.properties.region_id === region.id);
   root.querySelector('[data-role="roads"]').hidden = !roads.length;
   if (!features.length && !roads.length) {
+    // The PAI table and its parcel filter are useful without a map, too.
+    mapEntries = geographicParcelEntries(state);
     setStatus(S.BOSCO_NO_GEOMETRY(region.name));
     return;
   }
@@ -1061,8 +1067,7 @@ function destroyMap() {
   roadOverlay = null;
   if (map) {
     clearSatelliteRasterOverlay();
-    clearPaiMarkers();
-    clearObservationMarkers();
+    clearPointMarkers();
     map.destroy();
     map = null;
   }
@@ -2345,33 +2350,50 @@ function destroyProductionChart() {
 
 
 function renderPaiMode() {
-  if (!root || currentState?.mode !== MODE_PAI || !currentState.regionId) return;
+  if (!root || currentState?.mode !== MODE_PAI) return;
+  const state = currentState;
+  preparePointTable([state.paiParcelIds, state.paiSpeciesIds], preservedData);
+  if (!state.regionId) return;
   if (!preservedData) {
     showMapFilterMessage(paiParcelsHost, S.LOADING);
     showMapFilterMessage(paiSpeciesHost, S.LOADING);
-    clearPaiMarkers();
     loadPreservedTrees().then(renderPaiMode).catch(() => {
       showMapFilterMessage(paiParcelsHost, S.ERROR_NETWORK);
       showMapFilterMessage(paiSpeciesHost, S.ERROR_NETWORK);
     });
     return;
   }
-
-  const region = regionById.get(currentState.regionId)?.name;
-  const allTrees = filterPaiTrees(buildPreservedTrees(preservedData), { region });
-  const parcelItems = paiParcelItems(mapEntries, allTrees);
-  const speciesItems = paiSpeciesItems(allTrees);
-  const colors = speciesColorMap(speciesItems, speciesNames);
-  renderMapFilterChoices(paiParcelsHost, parcelItems, currentState.paiParcelIds, 'pp', S.BOSCO_NO_PAI_TREES);
-  renderMapFilterChoices(paiSpeciesHost, speciesItems, currentState.paiSpeciesIds, 'ps', S.BOSCO_NO_PAI_TREES, colors);
-
-  const trees = filterPaiTrees(allTrees, {
-    parcelIds: currentState.paiParcelIds,
-    speciesIds: currentState.paiSpeciesIds,
-  });
+  const trees = regionPaiTrees(state.regionId);
+  const shown = updatePointTable(trees, filterPaiRows, showPaiDetails, showPaiForm);
+  if (!shown) return;
+  const mapped = shown.filter(t => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+  const missing = shown.length - mapped.length;
   root.querySelector('[data-target="pai-summary"]').textContent =
-    S.BOSCO_PAI_SHOWN(fmtInt(trees.length), fmtInt(allTrees.length));
-  renderPaiMarkers(trees, colors);
+    S.BOSCO_PAI_SHOWN(fmtInt(shown.length), fmtInt(trees.rows.length), missing ? fmtInt(missing) : '');
+  renderPointMarkers(mapped, trees.colors);
+}
+
+function regionPaiTrees(regionId) {
+  const region = regionById.get(regionId)?.name;
+  if (localPai?.region !== region || localPai?.entries !== mapEntries ||
+      localPai?.speciesNames !== speciesNames || localPai?.data !== preservedData) {
+    const rows = filterPaiTrees(buildPreservedTrees(preservedData), { region });
+    // The stable natural parcel sort keeps tree numbers ordered within each parcel.
+    rows.sort((a, b) => a.number - b.number);
+    const species = paiSpeciesItems(rows);
+    localPai = {
+      region, entries: mapEntries, speciesNames, data: preservedData, rows, species,
+      parcels: paiParcelItems(mapEntries, rows), colors: speciesColorMap(species, speciesNames),
+    };
+  }
+  return localPai;
+}
+
+function filterPaiRows({ rows, parcels, species, colors }) {
+  const { paiParcelIds: parcelIds, paiSpeciesIds: speciesIds } = currentState;
+  renderMapFilterChoices(paiParcelsHost, parcels, parcelIds, 'pp', S.BOSCO_NO_PAI_TREES);
+  renderMapFilterChoices(paiSpeciesHost, species, speciesIds, 'ps', S.BOSCO_NO_PAI_TREES, colors);
+  return filterPaiTrees(rows, { parcelIds, speciesIds });
 }
 
 async function showPaiForm(rowId = null, defaults = {}) {
@@ -2401,11 +2423,11 @@ function wirePaiForm(form) {
   interceptSubmit(form, PAI_SAVE_URL, {
     validate: validatePaiForm,
     onSuccess: (data, isSaveAndAdd) => {
-      applyPaiResponse(data);
+      cache.applyResponseChanges(data);
       dismissModal();
       if (isSaveAndAdd) showPaiForm();
     },
-    onConflict: applyPaiResponse,
+    onConflict: cache.applyResponseChanges,
     onHtml: (html, data) => {
       const newForm = renderModalForm(html);
       if (newForm) {
@@ -2431,25 +2453,6 @@ function selectPaiParcelFromLatLon(form) {
   const entry = mapEntriesByKey?.get(parcelKey(regionName, parcelName));
   const select = form.querySelector('#id_pai_parcel');
   if (entry && select) select.value = String(entry.id);
-}
-
-
-function applyPaiResponse(data) {
-  cache.applyResponseChanges(data);
-  preservedData = cache.get(PRESERVED_ID);
-  renderPaiMode();
-}
-
-function confirmDeletePai(rowId) {
-  showConfirmModal(S.DELETE_CONFIRM, () => deletePai(rowId));
-}
-
-async function deletePai(rowId) {
-  await deleteRowWithVersion(PRESERVED_ID, rowId, PAI_DELETE_URL, {
-    confirmMessage: null,
-    onSuccess: applyPaiResponse,
-    onConflict: applyPaiResponse,
-  });
 }
 
 function showMapFilterMessage(host, message) {
@@ -2498,90 +2501,29 @@ function renderMapFilterChoices(host, items, selectedIds, key, emptyMessage, col
   setChoiceSummary(all, chosen, items.length);
 }
 
-function renderPaiMarkers(trees, colors) {
-  clearPaiMarkers();
-  if (!map?.leaflet) return;
-  paiMarkerLayer = L.layerGroup().addTo(map.leaflet);
-  for (const tree of trees) {
-    const marker = L.circleMarker([tree.lat, tree.lon], preservedTreeStyle(colors.get(tree.speciesId)));
-    marker.bindTooltip(paiTooltip(tree), { direction: 'top', offset: [0, -5] });
-    marker.bindPopup(paiPopup(tree));
-    marker.addTo(paiMarkerLayer);
-  }
-}
-
-function clearPaiMarkers() {
-  if (paiMarkerLayer) {
-    paiMarkerLayer.remove();
-    paiMarkerLayer = null;
-  }
-}
-
-function paiParcelLabel(tree) {
-  return [tree.region, tree.parcel].filter(v => v != null && String(v).trim() !== '')
-    .map(v => String(v).trim()).join(' ');
-}
-
-function paiTooltip(tree) {
-  const el = document.createElement('div');
-  const title = document.createElement('div');
-  title.className = 'parcel-tooltip-title';
-  title.textContent = tree.species;
-  const meta = document.createElement('div');
-  const parcel = paiParcelLabel(tree);
-  meta.textContent = tree.number
-    ? S.BOSCO_PAI_TREE_META(parcel, fmtInt(tree.number))
-    : parcel;
-  el.append(title, meta);
-  return el;
-}
-
-function paiPopup(tree) {
-  const el = document.createElement('div');
-  el.className = 'bosco-pai-popup';
-  const rows = [
-    [S.COL_SPECIES, tree.species],
+function paiDetails(tree) {
+  return [
+    [S.COL_PARCEL, [tree.region, tree.parcel].join(' ')],
     [S.COL_NUMBER, fmtInt(tree.number)],
-    [S.COL_PARCEL, paiParcelLabel(tree)],
+    [S.COL_SPECIES, tree.species],
     [S.COL_SURVEY_DATE, tree.date],
-    [S.COL_ESTIMATED_BIRTH_YEAR, fmtInt(tree.estimatedBirthYear)],
     [S.LABEL_D_CM, fmtInt(tree.dCm)],
-    [S.LABEL_H_M, tree.hM === '' || tree.hM == null ? '' : fmtDecimal2(tree.hM)],
+    [S.LABEL_H_M, fmtDecimal2(tree.hM) || S.BOSCO_NO_DATA],
+    [S.TREE_COLUMN_LABELS.heightMeasured, measuredLabel(tree.hMeasured)],
+    [S.COL_ESTIMATED_BIRTH_YEAR, fmtInt(tree.estimatedBirthYear)],
     positionLabelValue(tree.lat, tree.lon, tree.accM),
     [S.COL_NOTE, tree.note],
   ];
-  for (const [label, value] of rows) {
-    const div = document.createElement('div');
-    const strong = document.createElement('strong');
-    strong.textContent = `${label}: `;
-    const span = document.createElement('span');
-    span.textContent = value || '';
-    div.append(strong, span);
-    el.appendChild(div);
-  }
-  const actions = document.createElement('div');
-  actions.className = 'bosco-pai-popup-actions';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'btn';
-  close.textContent = S.DISMISS;
-  close.addEventListener('click', () => map?.leaflet?.closePopup());
-  actions.appendChild(close);
-  if (canModify()) {
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'btn';
-    edit.textContent = S.ACTION_EDIT;
-    edit.addEventListener('click', () => showPaiForm(tree.id));
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'btn btn-delete';
-    del.textContent = S.ACTION_DELETE;
-    del.addEventListener('click', () => confirmDeletePai(tree.id));
-    actions.append(edit, del);
-  }
-  el.appendChild(actions);
-  return el;
+}
+
+function showPaiDetails(id) {
+  const tree = localPai.rows.find(t => t.id === id);
+  if (!tree) return;
+  const frag = cloneTemplate('tmpl-pai-detail');
+  const dl = frag.querySelector('dl');
+  for (const [label, value] of paiDetails(tree)) pointModalRow(dl, label, value);
+  wireCancelButtons(frag, dismissModal);
+  showModal(frag);
 }
 
 
@@ -2759,40 +2701,56 @@ async function deleteObservation(rowId) {
 }
 
 
-function toggleObservationList() {
+function togglePointList() {
   // On phones the sidebar would otherwise cover the selected points on return.
   const sidebar = root.querySelector('#bosco-sidebar');
-  if (currentState.observationList && !sidebar.classList.contains('hidden')
+  if (currentState.pointList && !sidebar.classList.contains('hidden')
       && getComputedStyle(sidebar).position === 'absolute') {
     mapHost.querySelector('.mc-menu')?.click();
   }
   const params = new URLSearchParams(location.search);
-  setFlagParam(params, 'ol', !currentState.observationList);
+  setFlagParam(params, currentState.pointPrefix + 'l', !currentState.pointList);
   navigateWithParams(PAGE_PATH, params);
 }
 
-function closeObservationTable() {
-  observationList?.destroy();
-  observationList = observationScope = null;
-  root.querySelector('.bosco-observation-list').hidden = true;
-  clearObservationMarkers();
+function closePointTable() {
+  pointList?.destroy();
+  pointList = pointScope = null;
+  root.querySelector('.bosco-point-list').hidden = true;
+  clearPointMarkers();
+}
+
+function preparePointTable(filters, data) {
+  const state = currentState;
+  const scope = JSON.stringify([state.mode, state.regionId, ...filters]);
+  if (scope !== pointScope || !data) closePointTable();
+  pointScope = scope;
+  const toggle = root.querySelector('[data-action="point-list"]');
+  toggle.setAttribute('aria-expanded', String(state.pointList));
+  toggle.disabled = !state.regionId || !data;
+  const clear = root.querySelector('[data-action="clear-point-search"]');
+  clear.hidden = !state.pointSearch || state.pointList;
+  clear.querySelector('span').textContent = state.pointSearch;
+}
+
+function updatePointTable(points, filter, details, edit) {
+  pointList ||= pointTable(root, currentState, {
+    details, edit: canModify() ? edit : null,
+    highlight: highlightPoints, close: togglePointList,
+    navigate: params => navigateWithParams(PAGE_PATH, params),
+  });
+  root.querySelector('.bosco-point-list').hidden = !currentState.pointList;
+  return pointList.update(points, filter, !pointMarkerLayer);
 }
 
 function renderObservationsMode() {
   if (!root || currentState?.mode !== MODE_OBSERVATIONS) return;
   const state = currentState;
-  const scope = JSON.stringify([
-    state.regionId, state.observationStatus, state.observationCategoryIds,
+  preparePointTable([
+    state.observationStatus, state.observationCategoryIds,
     state.observationMonthFrom, state.observationMonthTo,
-  ]);
-  if (scope !== observationScope) closeObservationTable();
+  ], observationsData);
   root.querySelector('[data-role="observation-status"]').value = state.observationStatus;
-  const toggle = root.querySelector('[data-action="observation-list"]');
-  toggle.setAttribute('aria-expanded', String(state.observationList));
-  const clear = root.querySelector('[data-action="clear-observation-search"]');
-  clear.hidden = !state.observationSearch || state.observationList;
-  clear.querySelector('span').textContent = state.observationSearch;
-  toggle.disabled = !state.regionId || !observationsData;
   if (!state.regionId) {
     observationControls.hidden = true;
     setObservationSummary(0, 0);
@@ -2801,7 +2759,6 @@ function renderObservationsMode() {
   if (!observationsData) {
     showMapFilterMessage(observationCategoriesHost, S.LOADING);
     if (observationSummary) observationSummary.textContent = S.BOSCO_LOADING_OBSERVATIONS;
-    clearObservationMarkers();
     loadObservations().then(renderObservationsMode).catch(() => {
       showMapFilterMessage(observationCategoriesHost, S.ERROR_NETWORK);
       if (observationSummary) observationSummary.textContent = S.BOSCO_OBSERVATIONS_UNAVAILABLE;
@@ -2810,18 +2767,9 @@ function renderObservationsMode() {
   }
 
   const observations = regionObservations(state.regionId);
-  if (!observationList) {
-    observationScope = scope;
-    observationList = observationTable(root, state, {
-      details: showObservationDetail, edit: canModify() ? showObservationForm : null,
-      deleteUrl: OBSERVATION_DELETE_URL, highlight: highlightObservations,
-      close: toggleObservationList, navigate: params => navigateWithParams(PAGE_PATH, params),
-    });
-  }
-  root.querySelector('.bosco-observation-list').hidden = !state.observationList;
-  const shown = observationList.update(observations, filterObservationRows, !observationMarkerLayer);
+  const shown = updatePointTable(observations, filterObservationRows, showObservationDetail, showObservationForm);
   if (shown) {
-    renderObservationMarkers(shown);
+    renderPointMarkers(shown);
     setObservationSummary(shown.length, observations.rows.length);
   }
 }
@@ -2881,47 +2829,51 @@ function setObservationSummary(shown, total) {
     : S.BOSCO_NO_OBSERVATIONS;
 }
 
-function renderObservationMarkers(observations) {
-  clearObservationMarkers();
+function renderPointMarkers(points, colors = null) {
+  clearPointMarkers();
   if (!map?.leaflet) return;
-  observationMarkerLayer = map.registerSemanticMarkerLayer(
-    L.layerGroup().addTo(map.leaflet),
-  );
-  for (const group of groupObservationMarkers(observations, OBSERVATION_OVERLAP_THRESHOLD_M)) {
-    if (group.observations.length === 1) {
-      renderSingleObservationMarker(group.observations[0]);
-    } else {
-      renderObservationGroupMarker(group);
+  pointMarkerLayer = L.layerGroup().addTo(map.leaflet);
+  if (colors) {
+    for (const tree of points) {
+      const style = preservedTreeStyle(colors.get(tree.speciesId));
+      renderPointMarker(tree, style, () => treeTooltipContent({
+        details: paiDetails(tree).filter(([, value]) => value !== ''),
+      }));
+    }
+  } else {
+    map.registerSemanticMarkerLayer(pointMarkerLayer);
+    const style = observationMarkerStyle(map.wrapper.getBasemap());
+    for (const group of groupObservationMarkers(points, OBSERVATION_OVERLAP_THRESHOLD_M)) {
+      if (group.observations.length > 1) renderObservationGroupMarker(group);
+      else {
+        const observation = group.observations[0];
+        renderPointMarker(observation, style, () => observationTooltip(observation));
+      }
     }
   }
-  highlightObservations(observationList.selected());
+  highlightPoints(pointList.selected());
 }
 
-function highlightObservations(rows) {
-  map?.setPointSelection(rows.map(row => observationPoints.get(row[0])).filter(Boolean));
+function highlightPoints(rows) {
+  map?.setPointSelection(rows.map(row => pointLocations.get(row[0])).filter(Boolean));
 }
 
-function wireObservationMarker(marker, observations, radius) {
-  for (const o of observations) {
-    observationPoints.set(o.id, { latlng: [o.lat, o.lon], radius });
+function wirePointMarker(marker, points, radius) {
+  for (const point of points) {
+    pointLocations.set(point.id, { latlng: [point.lat, point.lon], radius });
   }
   marker.on('click', event => {
     if (map.capturesClicks()) map.leaflet.fire('click', event);
-    else if (observations.length === 1) observationList.toggle(observations[0].id);
-    else showObservationChooser(observations);
+    else if (points.length === 1) pointList.toggle(points[0].id);
+    else showObservationChooser(points);
   });
-  marker.addTo(observationMarkerLayer);
+  marker.addTo(pointMarkerLayer);
 }
 
-function renderSingleObservationMarker(observation) {
-  const marker = L.circleMarker(
-    [observation.lat, observation.lon],
-    observationMarkerStyle(map.wrapper.getBasemap()),
-  );
-  marker.bindTooltip(observationTooltip(observation), {
-    direction: 'top', offset: [0, -5],
-  });
-  wireObservationMarker(marker, [observation], marker.options.radius);
+function renderPointMarker(point, style, tooltip) {
+  const marker = L.circleMarker([point.lat, point.lon], style);
+  marker.bindTooltip(tooltip, { direction: 'top', offset: [0, -5] });
+  wirePointMarker(marker, [point], marker.options.radius);
 }
 
 function renderObservationGroupMarker(group) {
@@ -2931,16 +2883,16 @@ function renderObservationGroupMarker(group) {
   marker.bindTooltip(observationGroupTooltip(group), {
     direction: 'top', offset: [0, -5],
   });
-  wireObservationMarker(marker, group.observations, marker.options.icon.options.iconSize[0] / 2);
+  wirePointMarker(marker, group.observations, marker.options.icon.options.iconSize[0] / 2);
 }
 
-function clearObservationMarkers() {
-  observationPoints.clear();
+function clearPointMarkers() {
+  pointLocations.clear();
   map?.setPointSelection([]);
-  if (observationMarkerLayer) {
-    map?.unregisterSemanticMarkerLayer(observationMarkerLayer);
-    observationMarkerLayer.remove();
-    observationMarkerLayer = null;
+  if (pointMarkerLayer) {
+    map?.unregisterSemanticMarkerLayer(pointMarkerLayer);
+    pointMarkerLayer.remove();
+    pointMarkerLayer = null;
   }
 }
 
@@ -3004,14 +2956,14 @@ function showObservationChooser(observations) {
   frag.appendChild(title);
   const list = document.createElement('div');
   list.className = 'bosco-observation-chooser';
-  const selected = new Set(observationList.selected().map(row => row[0]));
+  const selected = new Set(pointList.selected().map(row => row[0]));
   for (const observation of observations) {
     const label = document.createElement('label');
     label.className = 'bosco-observation-choice map-check';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = selected.has(observation.id);
-    input.addEventListener('change', () => observationList.toggle(observation.id));
+    input.addEventListener('change', () => pointList.toggle(observation.id));
     label.append(input, observationTooltip(observation));
     list.appendChild(label);
   }
@@ -3057,7 +3009,7 @@ function renderObservationDetailModal(observation) {
   frag.appendChild(header);
 
   const dl = document.createElement('dl');
-  dl.className = 'bosco-observation-detail';
+  dl.className = 'bosco-observation-detail bosco-point-detail';
   const rows = [
     [S.COL_DATE, observation[FIELD_DATE]],
     [S.COL_OPERATOR, observation[FIELD_OPERATOR]],
@@ -3067,7 +3019,7 @@ function renderObservationDetailModal(observation) {
     ),
     [observationCategoryLabel(categories.length), observationCategoryText(categories)],
   ];
-  for (const [label, value] of rows) observationModalRow(dl, label, value);
+  for (const [label, value] of rows) pointModalRow(dl, label, value);
   frag.appendChild(dl);
 
   const text = document.createElement('p');
@@ -3208,7 +3160,7 @@ function observationPhotoMapTooltip(group) {
   return `${S.COL_PHOTO_COUNT} ${item.caption}: ${observationPhotoTitle(item.photo)}`;
 }
 
-function observationModalRow(parent, label, value) {
+function pointModalRow(parent, label, value) {
   const dt = document.createElement('dt');
   dt.textContent = label;
   const dd = document.createElement('dd');
@@ -3393,22 +3345,23 @@ function canonicalizeEvolutionParams(params, state) {
   return false;
 }
 
+function clearModeParams(params, keys) {
+  const changed = keys.some(key => params.has(key));
+  for (const key of keys) params.delete(key);
+  return changed;
+}
+
 function canonicalizePaiParams(params, state) {
   if (state.mode !== MODE_PAI) {
-    if (!params.has('pp') && !params.has('ps')) return false;
-    params.delete('pp');
-    params.delete('ps');
-    return true;
+    return clearModeParams(params, ['pp', 'ps', 'pl', 'pf', 'psc', 'pso']);
   }
 
   let changed = false;
   const parcelIds = mapEntries.map(e => e.id);
   changed = canonicalizeOptionalIdParam(params, 'pp', state.paiParcelIds, parcelIds) || changed;
 
-  if (preservedData) {
-    const region = regionById.get(state.regionId)?.name;
-    const speciesIds = paiSpeciesItems(filterPaiTrees(buildPreservedTrees(preservedData), { region }))
-      .map(item => item.id);
+  if (state.regionId && preservedData) {
+    const speciesIds = regionPaiTrees(state.regionId).species.map(item => item.id);
     changed = canonicalizeOptionalIdParam(params, 'ps', state.paiSpeciesIds, speciesIds) || changed;
   }
   return changed;
@@ -3417,10 +3370,7 @@ function canonicalizePaiParams(params, state) {
 
 function canonicalizeObservationParams(params, state) {
   if (state.mode !== MODE_OBSERVATIONS) {
-    const keys = ['oc', 'oy1', 'oy2', 'oa', 'ol', 'of', 'osc', 'oso'];
-    const changed = keys.some(key => params.has(key));
-    for (const key of keys) params.delete(key);
-    return changed;
+    return clearModeParams(params, ['oc', 'oy1', 'oy2', 'oa', 'ol', 'of', 'osc', 'oso']);
   }
   if (!observationsData) return false;
 

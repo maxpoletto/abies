@@ -13,15 +13,14 @@ export function versionedRows(rows, columns) {
 }
 
 export function confirmDeleteSelection({
-  dataId, rows, columns, url, body = {}, descriptionColumns = [],
-  onSuccess, onConflict,
+  dataId, rows, columns, url, body = {}, descriptionColumns = [], showRowId = true,
+  message = S.DELETE_SELECTED_CONFIRM(rows.length), onSuccess, onConflict,
 }) {
   if (!rows.length) return Promise.resolve(false);
   // Capture both identities and versions before opening the confirmation.
   const selection = versionedRows(rows, columns);
   const fragment = cloneTemplate('tmpl-delete-selected-modal');
-  fragment.querySelector('[data-field="message"]').textContent =
-    S.DELETE_SELECTED_CONFIRM(rows.length);
+  fragment.querySelector('[data-field="message"]').textContent = message;
   const list = fragment.querySelector('[data-target="records"]');
   for (const row of rows) {
     const item = document.createElement('li');
@@ -30,7 +29,9 @@ export function confirmDeleteSelection({
       if (value == null || value === '') return null;
       return `${key}: ${value}`;
     }).filter(Boolean).join(' · ');
-    item.textContent = S.DELETE_SELECTED_ROW(row[columns.indexOf(ROW_ID)], description);
+    item.textContent = showRowId || !description
+      ? S.DELETE_SELECTED_ROW(row[columns.indexOf(ROW_ID)], description)
+      : description;
     list.appendChild(item);
   }
   const confirm = fragment.querySelector('[data-action="confirm"]');

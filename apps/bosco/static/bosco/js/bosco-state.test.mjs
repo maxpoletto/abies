@@ -60,8 +60,8 @@ const overlays = readBoscoParams({ nb:'1', nr:'1', ns:'7,8', m:'4', oa:'archived
 assertEqual(overlays.hideBoundaries && overlays.hideRoads, true, 'Overlay switches round trip');
 assertEqual(overlays.hiddenRoadTypes, [7,8], 'Hiding roads preserves individual choices');
 assertEqual(overlays.observationStatus, 'archived', 'Observation status');
-assertEqual(overlays.observationList, true, 'Observation list');
-assertEqual(overlays.observationSearch, 'vento', 'Observation text');
+assertEqual(overlays.pointList, true, 'Observation list');
+assertEqual(overlays.pointSearch, 'vento', 'Observation text');
 assertEqual(readBoscoParams({oa:'wrong'}).observationStatus, 'active', 'Invalid status falls back to active');
 assertEqual(state.regionId, 7, 'readBoscoParams: region fallback');
 assertEqual(state.planId, null, 'readBoscoParams: shared default without a view choice');
@@ -79,6 +79,9 @@ assertEqual(state.harvestPerHa, false, 'readBoscoParams: default per-ha flag');
 assertEqual(state.detailMode, null, 'readBoscoParams: no detail overlay');
 assertEqual(state.openSections, ['m', 'd', 'p'], 'readBoscoParams: default detail sections');
 assertEqual(state.detailSpeciesIds, null, 'readBoscoParams: default detail species');
+const pai = readBoscoParams({m:'3', pl:'1', pf:'Abete', of:'vento'});
+assertEqual(pai.pointList, true, 'PAI table open');
+assertEqual(pai.pointSearch, 'Abete', 'PAI search is independent of observations');
 assertEqual(state.paiParcelIds, null, 'readBoscoParams: default PAI parcels');
 assertEqual(state.paiSpeciesIds, null, 'readBoscoParams: default PAI species');
 assertEqual(state.observationCategoryIds, null,

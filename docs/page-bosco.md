@@ -64,9 +64,9 @@ parcels opens on its roads.
   (the same layout as the per-parcel page, scoped one level up — see below).
   The **Riepilogo compresa** button below the region selector opens the same
   view in every mode, including for comprese without published outlines.
-- In PAI mode, **click** on the map prompts writers to insert a new preserved
-  tree at that coordinate; confirming opens the PAI add form with lat/lon
-  prefilled, and with the parcel preselected when the click was inside one.
+- In PAI mode, hovering shows a tree’s details. Clicking the tree selects it.
+  Clicking elsewhere on the map prompts writers to add a tree. The form
+  includes the coordinates and the parcel containing the point, if any.
 - In Osservazioni mode, hovering shows observation details and the photo
   count. Clicking selects the observation. **Dettagli** opens its photos.
 - **Click** on a published road opens a read-only modal in every map mode.
@@ -289,30 +289,44 @@ spacing increase to bound request size and processing time.
 
 - **Piante ad accrescimento indefinito**
 
-  Two scrollable lists (like in `bosco/pai`):
-  - Top: parcels of the current region (with PAI count in parens).
-  - Bottom: species (color-coded dot, name, count).
+  The parcel and species lists show counts for the selected compresa. Each
+  list has a tri-state **Tutte** checkbox. The summary above the lists counts
+  trees matching both filters and the table search, including trees outside
+  the viewport. Trees without coordinates count toward the total and remain
+  searchable in the table. The summary also shows how many lack coordinates.
 
-  Each list has a tri-state **Tutte** checkbox. The total above the lists
-  counts trees matching both filters, including those outside the viewport.
+  **Tabella** opens a sortable table below the map, or fills the workspace
+  on a phone. It shows 15 rows per page, sorted by parcel and then tree
+  number. Each row shows the latest measurement, with the same species
+  color as the map and the sidebar. **Misurata** indicates whether the
+  height was measured or estimated. A dash means the height is unknown.
 
-  Map shows parcel borders and per-tree dots colored by species.
+  Checking a row highlights the corresponding tree in orange. Clicking a
+  tree on the map also brings the selection to the top of the table, most
+  recently selected first. **Raggruppa** does the same for rows checked
+  by hand. Changing filters clears the selection. Closing the table keeps
+  the search active, with a button to clear it in the sidebar.
 
-  Writers see a "+ Aggiungi" button below the species list. Clicking it opens a
-  modal form: species, tree number, survey date, optional estimated birth year,
-  parcel, diameter/height, lat/lon (shared lat-lon component — manual entry plus
-  "Usa GPS" button when device geolocation is available), and free-text note.
-  Species, number, date, diameter, height, and lat/lon cannot be empty:
-  showFormError on submit if they are. Parcel is auto-derived (via parcel
-  geometries) from lat/lon when user sets lat/lon, but user can edit it
-  explicitly also.
+  **Dettagli** shows one tree’s measurements, estimated birth year,
+  coordinates, GPS accuracy and notes. With no selection, clicking a row
+  opens these details for readers and the edit form for writers. Writers
+  can also use **Modifica** with one tree selected or **+ Aggiungi** to
+  enter a new tree. When the number is left blank, Abies assigns the next
+  number in the parcel. Entering coordinates suggests the containing
+  parcel. The writer can change it before saving.
+
   New-tree species choices exclude historical `Altro` and include `Altra
   conifera` / `Altra latifoglia`. Editing an existing Altro tree preserves its
   species; both the form and direct POST validation enforce this boundary.
 
-  Click on an existing tree dot opens a popover with species, tree number,
-  parcel, survey date, estimated birth year, diameter/height, coordinates, and
-  note; writers see a pencil and garbage icon.
+  **Elimina** removes the selected physical trees and all their measurements,
+  including measurements in other surveys and those without a PAI number.
+  The confirmation lists the affected PAI entries, the number of measurements
+  and the survey names. Survey visits and marks remain intact. If a mark still
+  references a tree, Abies keeps its underlying record. Abies blocks deletion
+  if a tree has measurements in another compresa or if its history changes
+  during confirmation. To remove just one measurement, the writer can use
+  the corresponding survey in Campionamenti.
 
 - **Osservazioni**
 
@@ -528,7 +542,8 @@ See "Query parameter details" below for the full list per mode.
 Cross-mode summary:
 - Caratteristiche (`m=1`): `q=` metric id, `fa=` parcel-average satellite flag, `fc=` cadastral flag, `fh=` per-hectare harvest flag.
 - Evoluzione (`m=2`): `q=`, `d1=`/`d2=`, `fa=`, `fc=`, `fh=`.
-- PAI (`m=3`): `pp=` parcels list, `ps=` species list.
+- PAI (`m=3`): `pp=` parcel list, `ps=` species list. `pl=1` opens the table.
+  `pf=`, `psc=` and `pso=` hold the search, sort column and order.
 - Osservazioni (`m=4`): `oc=` category list, `oy1=`/`oy2=` inclusive month
   range (`YYYY-MM`). A year alone covers the full calendar year.
   `oa=archived|all` sets the status filter (default active). `ol=1` opens
@@ -646,8 +661,8 @@ mode-switch.
   `row_id` = `tree_sample.id`; `Numero` is the parcel-scoped
   `preserved_number`. Sorted by `(Compresa, Particella, Numero)`.
 
-  Drives both the species/parcel scrollable lists and the per-tree
-  dot map.  Filtered client-side by `pp=` / `ps=`.
+  The sidebar lists, table and map share this digest. Parcel and species
+  filters and the table search run in the browser.
 
 ### Lazy on Osservazioni mode (m=4)
 

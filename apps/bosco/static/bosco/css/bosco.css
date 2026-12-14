@@ -46,7 +46,7 @@
   overflow: hidden;
 }
 
-.bosco-observation-panel {
+.bosco-point-panel {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -58,34 +58,34 @@
   border-top: 1px solid #ccc;
 }
 .bosco-map-actions .table-selection-count ~ .btn { min-width: 0; }
-.bosco-observation-panel:has(.bosco-observation-list[hidden]) .table-selected-first { display: none; }
-.bosco-observation-list {
+.bosco-point-panel:has(.bosco-point-list[hidden]) .table-selected-first { display: none; }
+.bosco-point-list {
   height: calc((100vh - var(--header-height)) * .42);
   min-height: 0;
   padding: 0 12px 8px;
   border-top: 1px solid #ccc;
   container-type: inline-size;
 }
-.bosco-observation-list .table-page { height: 100%; }
-.bosco-observation-list .table-search { min-width: 0; }
-.bosco-sidebar [data-action="clear-observation-search"] { overflow-wrap: anywhere; }
+.bosco-point-list .table-page { height: 100%; }
+.bosco-point-list .table-search { min-width: 0; }
+.bosco-sidebar [data-action="clear-point-search"] { overflow-wrap: anywhere; }
 
 @container (max-width: 720px) {
-  .bosco-observation-list .sortable-table-controls-combined .sortable-table-pagination {
+  .bosco-point-list .sortable-table-controls-combined .sortable-table-pagination {
     order: 3;
     flex: 1 0 100%;
     justify-content: center;
   }
-  .bosco-observation-list .sortable-table-controls-end { flex: 0 0 auto; }
+  .bosco-point-list .sortable-table-controls-end { flex: 0 0 auto; }
 }
 
 @media (max-width: 800px) {
-  .bosco-observation-panel:has(.bosco-observation-list:not([hidden])) {
+  .bosco-point-panel:has(.bosco-point-list:not([hidden])) {
     position: absolute;
     inset: 0;
     z-index: 1060;
   }
-  .bosco-observation-list { flex: 1; }
+  .bosco-point-list { flex: 1; }
 }
 
 .bosco-satellite-raster-overlay {
@@ -108,8 +108,10 @@
 
 .bosco-sidebar-section:last-child { border-bottom: none; }
 
-.bosco-sidebar-section[data-mode-panel="4"] {
-  border-bottom: 1px solid #c9d3c7;
+.bosco-sidebar-section:is([data-mode-panel="3"], [data-mode-panel="4"]) {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
 }
 
 .bosco-sidebar-section h2,
@@ -197,8 +199,7 @@
 }
 .bosco-layers { padding-bottom: 4px; margin-bottom: 8px; }
 .bosco-layers summary { color: inherit; }
-.bosco-add-pai,
-.bosco-sidebar-section[data-mode-panel="4"] > .btn {
+.bosco-point-controls > .btn {
   width: 100%;
   margin-top: 10px;
 }
@@ -271,19 +272,19 @@
   flex: 0 0 auto;
 }
 
-.bosco-observation-detail {
+.bosco-point-detail {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
   gap: 6px 12px;
   margin: 0 0 14px;
 }
 
-.bosco-observation-detail dt {
+.bosco-point-detail dt {
   font-weight: 700;
   color: #173f19;
 }
 
-.bosco-observation-detail dd {
+.bosco-point-detail dd {
   margin: 0;
 }
 
@@ -356,7 +357,7 @@
 }
 
 @media (max-width: 560px) {
-  .bosco-observation-detail {
+  .bosco-point-detail {
     grid-template-columns: max-content minmax(0, 1fr);
   }
 }
@@ -703,15 +704,4 @@
 
 .bosco-pai-latlon-row .latlng-use-location {
   margin-top: 6px;
-}
-
-.bosco-pai-popup {
-  min-width: 170px;
-  line-height: 1.35;
-}
-
-.bosco-pai-popup-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
 }

@@ -207,9 +207,11 @@ calendar restoration described above.
 
 ### Multi-row deletion
 
-**Elimina** always opens one confirmation listing the checked records, their
-identifying fields and IDs. The reviewed versions are captured before the
-confirmation opens. Canceling preserves selection; successful deletion clears
+**Elimina** always opens one confirmation listing the checked records and
+their identifying fields. Most tables include row IDs. PAI identifies each
+tree by parcel, number and species because deletion covers all its measurements.
+The reviewed versions are captured before the confirmation opens.
+Canceling preserves selection and successful deletion clears
 it. Checkboxes, selection actions and row actions are unavailable while
 confirmation or submission is pending. A server rejection leaves all records
 in place and permits adjusting the selection, unless a returned version change

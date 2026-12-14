@@ -30,7 +30,7 @@ from config import strings as S
 from config.constants import (
     COLUMNS, DATA_ID, DELETES, DIGEST_OBSERVATIONS, DIGEST_PARCEL_DENDROMETRY,
     DIGEST_PARCEL_DENDROMETRY_POINTS, DIGEST_PARCELS, DIGEST_PRESERVED_TREES,
-    FIELD_ACC_M,
+    FIELD_ACC_M, FIELD_CHECKSUM,
     FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CLIENT_RECORD_ID,
     FIELD_CONTENT_TYPE, FIELD_DATE,
     FIELD_D_CM, FIELD_ESTIMATED_BIRTH_YEAR, FIELD_H_M, FIELD_HEIGHT_PX,
@@ -930,6 +930,27 @@ def test_pai_save_defaults_blank_number_to_next_in_parcel(writer_client, parcels
     assert data[PATCHES][0][RECORD] == build_preserved_tree_record(pai)
 
 
+def test_pai_note_edit_preserves_survey_fields(writer_client, parcels, species):
+    tree = Tree.objects.create(species=species[0], coppice=True)
+    pai = _pai_row(tree, parcels[0], number=7, h_measured=False, acc_m=4, operator='Luca')
+    # The local survey number can differ from the parcel's PAI number.
+    pai.number = 2
+    pai.save()
+    response = writer_client.post('/api/bosco/pai/save/', {
+        ROW_ID: pai.pk, VERSION: pai.version, FIELD_NUMBER: '7',
+        FIELD_SPECIES_ID: tree.species_id, FIELD_PARCEL_ID: pai.parcel_id,
+        FIELD_DATE: '2024-09-15', FIELD_D_CM: '42', FIELD_H_M: '18,50',
+        FIELD_LAT: '38,1', FIELD_LON: '16,1', FIELD_NOTE: 'Sentiero',
+    }, content_type='application/json')
+    assert response.status_code == 200
+    pai.refresh_from_db()
+    assert pai.note == 'Sentiero'
+    assert not pai.h_measured
+    assert pai.acc_m == 4 and pai.operator == 'Luca'
+    assert pai.number == 2 and pai.preserved_number == 7
+    assert pai.tree.coppice
+
+
 def test_pai_save_updates_preserved_tree(writer_client, parcels, species):
     tree = Tree.objects.create(
         species=species[0],
@@ -1095,28 +1116,138 @@ def test_pai_save_stale_edit_conflicts(writer_client, parcels, species):
     assert 'bosco-pai-form' in data[HTML]
 
 
-def test_pai_delete_removes_preserved_sample(writer_client, parcels, species):
-    tree = Tree.objects.create(
-        species=species[0],
-        estimated_birth_year=1925, version=3,
-    )
-    pai = _pai_row(
-        tree, parcels[0], number=3, sample_date='2024-09-15',
-        d_cm=42, h_m=Decimal('18.50'), lat=38.1, lon=16.1, version=3,
-    )
-    body = {ROW_ID: str(pai.id), VERSION: '3', FIELD_NONCE: 'pai-delete'}
+def _pai_selection(*trees):
+    return {FIELD_REGION_ID: trees[0].parcel.region_id, ROWS: [
+        {ROW_ID: row.pk, VERSION: row.version} for row in trees
+    ]}
 
-    resp = writer_client.post('/api/bosco/pai/delete/', body,
-                              content_type='application/json')
 
+def _preview_pai_delete(client, *trees):
+    body = _pai_selection(*trees)
+    resp = client.post('/api/bosco/pai/delete-preview/', body, content_type='application/json')
     assert resp.status_code == 200
-    tree.refresh_from_db()
-    assert tree.version == 3
-    assert TreeSample.objects.filter(preserved_number__isnull=False).count() == 0
-    assert resp.json()[DELETES] == [{
-        DATA_ID: DIGEST_PRESERVED_TREES,
-        ROW_ID: pai.id,
-    }]
+    return {**body, FIELD_CHECKSUM: resp.json()[FIELD_CHECKSUM]}, resp.json()[MESSAGE]
+
+
+def test_pai_delete_removes_whole_history_and_only_unreferenced_trees(
+        writer_client, parcels, species):
+    from apps.base.models import HarvestPlan, HarvestPlanItem, TreeMark
+
+    tree, marked, other = [Tree.objects.create(species=species[0]) for _ in range(3)]
+    older = _pai_row(tree, parcels[0], number=3, sample_date='2023-10-11')
+    current = _pai_row(tree, parcels[0], number=3, version=3)
+    ordinary = TreeSample.objects.create(
+        tree=tree, sample=Sample.objects.create(survey=older.sample.survey, date='2022-10-12'),
+        parcel=parcels[0], number=4, d_cm=30, h_m=15,
+    )
+    also_selected = _pai_row(marked, parcels[0], number=6)
+    keep = _pai_row(other, parcels[1], number=3)
+    sibling = TreeSample.objects.create(tree=other, sample=older.sample, parcel=parcels[0],
+                                        number=8, d_cm=25, h_m=14)
+    item = HarvestPlanItem.objects.create(harvest_plan=HarvestPlan.objects.create(
+        name='Piano', year_start=2024, year_end=2030), parcel=parcels[0], year_planned=2025)
+    mark = TreeMark.objects.create(harvest_plan_item=item, parcel=parcels[0], tree=marked,
+                                   date='2025-02-03', d_cm=42)
+    body, warning = _preview_pai_delete(writer_client, current, also_selected)
+    assert '4' in warning and older.sample.survey.name in warning
+    assert current.sample.survey.name in warning and also_selected.sample.survey.name in warning
+    assert TreeSample.objects.filter(tree=tree).count() == 3
+    body[FIELD_NONCE] = 'pai-delete'
+    resp = writer_client.post('/api/bosco/pai/delete/', body, content_type='application/json')
+    assert resp.status_code == 200
+    assert not Tree.objects.filter(pk=tree.pk).exists()
+    assert set(TreeSample.objects.values_list('pk', flat=True)) == {keep.pk, sibling.pk}
+    assert TreeMark.objects.get(pk=mark.pk).tree_id == marked.pk
+    assert Tree.objects.filter(pk=marked.pk).exists()
+    assert Sample.objects.filter(pk=ordinary.sample_id).exists()
+    assert resp.json()[DELETES] == [
+        {DATA_ID: DIGEST_PRESERVED_TREES, ROW_ID: row.pk} for row in (current, also_selected)
+    ]
+    invalidated = set(resp.json()['invalidates']['data_ids'])
+    assert {'samples', 'surveys', DIGEST_PARCELS, DIGEST_PARCEL_DENDROMETRY,
+            DIGEST_PARCEL_DENDROMETRY_POINTS} <= invalidated
+    for row in (current, older, also_selected):
+        assert f'sampled_trees_{row.sample.survey_id}' in invalidated
+    assert f'sampled_trees_{keep.sample.survey_id}' not in invalidated
+    replay = writer_client.post('/api/bosco/pai/delete/', body, content_type='application/json')
+    assert replay.json() == resp.json()
+
+
+@pytest.mark.parametrize('change', ['older', 'added', 'removed', 'current', 'tree', 'scope', 'missing'])
+def test_pai_delete_rejects_changed_history_atomically(writer_client, parcels, species, change):
+    first = _pai_row(Tree.objects.create(species=species[0]), parcels[0])
+    tree = Tree.objects.create(species=species[0])
+    older = _pai_row(tree, parcels[1], sample_date='2021-09-12')
+    current = _pai_row(tree, parcels[1])
+    body, _ = _preview_pai_delete(writer_client, first, current)
+    if change == 'added':
+        _pai_row(tree, parcels[1], sample_date='2020-09-12')
+    elif change == 'removed':
+        older.delete()
+    elif change == 'scope':
+        body[FIELD_REGION_ID] = parcels[2].region_id
+    elif change == 'missing':
+        del body[FIELD_CHECKSUM]
+    else:
+        changed = {'older': older, 'current': current, 'tree': tree}[change]
+        changed.version += 1
+        changed.save()
+    before = set(TreeSample.objects.values_list('pk', flat=True))
+    resp = writer_client.post('/api/bosco/pai/delete/', body, content_type='application/json')
+    assert resp.status_code == (404 if change == 'scope' else 400)
+    assert set(TreeSample.objects.values_list('pk', flat=True)) == before
+    if change == 'current':
+        assert resp.json()[STATUS] == STATUS_CONFLICT
+
+
+def test_pai_delete_requires_writer_and_scoped_current_selection(writer_client, reader_client, parcels, species):
+    tree = Tree.objects.create(species=species[0])
+    older = _pai_row(tree, parcels[0], sample_date='2021-09-12')
+    current = _pai_row(tree, parcels[0])
+    body, _ = _preview_pai_delete(writer_client, current)
+    for endpoint in ('delete-preview', 'delete'):
+        url = f'/api/bosco/pai/{endpoint}/'
+        assert reader_client.post(url, body, content_type='application/json').status_code == 403
+        for invalid in ({ROWS: []}, _pai_selection(current, current), _pai_selection(older),
+                        {ROW_ID: current.pk, VERSION: current.version}):
+            assert writer_client.post(url, invalid, content_type='application/json').status_code in (400, 404)
+    _pai_row(tree, parcels[2], number=8)
+    resp = writer_client.post('/api/bosco/pai/delete-preview/', _pai_selection(current),
+                              content_type='application/json')
+    assert resp.status_code == 400
+    assert TreeSample.objects.filter(tree=tree).count() == 3
+
+
+def test_pai_delete_previews_every_current_number_of_same_tree(writer_client, parcels, species):
+    tree = Tree.objects.create(species=species[0])
+    previous = _pai_row(tree, parcels[0], number=5, sample_date='2021-01-02')
+    alias = _pai_row(tree, parcels[0], number=5, sample_date='2022-01-02')
+    current = _pai_row(tree, parcels[0], number=8, sample_date='2023-01-02')
+    preview = writer_client.post('/api/bosco/pai/delete-preview/', _pai_selection(current),
+                                 content_type='application/json').json()
+    assert [row[0] for row in preview[ROWS]] == [alias.pk, current.pk]
+    assert previous.sample.survey.name in preview[MESSAGE]
+    body = {**_pai_selection(alias, current), FIELD_CHECKSUM: preview[FIELD_CHECKSUM]}
+    response = writer_client.post('/api/bosco/pai/delete/', body, content_type='application/json')
+    assert response.status_code == 200
+    assert [row[ROW_ID] for row in response.json()[DELETES]] == [alias.pk, current.pk]
+    assert not Tree.objects.filter(pk=tree.pk).exists()
+
+
+def test_pai_delete_rollback_preserves_history_and_tree(writer_client, parcels, species, monkeypatch):
+    tree = Tree.objects.create(species=species[0])
+    older = _pai_row(tree, parcels[0], sample_date='2022-01-02')
+    current = _pai_row(tree, parcels[0])
+    body, _ = _preview_pai_delete(writer_client, current)
+
+    def fail(*args):
+        raise RuntimeError('Failed to flag digests')
+
+    monkeypatch.setattr('apps.bosco.views.mark_stale', fail)
+    with pytest.raises(RuntimeError, match='Failed to flag digests'):
+        writer_client.post('/api/bosco/pai/delete/', body, content_type='application/json')
+    assert Tree.objects.filter(pk=tree.pk).exists()
+    assert set(TreeSample.objects.filter(tree=tree).values_list('pk', flat=True)) == {older.pk, current.pk}
 
 
 def test_pai_delete_regenerates_corresponding_free_survey(
@@ -1130,9 +1261,9 @@ def test_pai_delete_regenerates_corresponding_free_survey(
     before = _read_gzip_json(writer_client.get(trees_url))
     assert [row[0] for row in before[ROWS]] == [pai.id]
 
+    body, _ = _preview_pai_delete(writer_client, pai)
     resp = writer_client.post(
-        '/api/bosco/pai/delete/',
-        {ROW_ID: str(pai.id), VERSION: str(pai.version)},
+        '/api/bosco/pai/delete/', body,
         content_type='application/json',
     )
 

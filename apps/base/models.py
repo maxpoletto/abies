@@ -1072,8 +1072,7 @@ class Sample(TimestampedModel):
 class Tree(TimestampedModel):
     """A physical tree, tracked over time.
 
-    Sampled trees can be revisited across surveys (same `tree_id`);
-    marked trees and PAI trees are static observations.  See
+    Survey and PAI measurements can revisit the same `tree_id`. See
     `database.md` for the cross-sample-identity convention.
     """
     species = models.ForeignKey(Species, on_delete=models.PROTECT)
@@ -1082,6 +1081,11 @@ class Tree(TimestampedModel):
     # Deliberately NOT history-tracked: tree rows are written in bulk by CSV
     # imports (sampled trees, PAI) and would swamp the Controllo audit log
     # with tens of thousands of entries.  Excluded from the audit by design.
+
+    @classmethod
+    def delete_unreferenced(cls, tree_ids):
+        """Keep shared trees, especially those whose deletion would cascade to marks."""
+        cls.objects.filter(pk__in=tree_ids, treemark__isnull=True, treesample__isnull=True).delete()
 
     class Meta:
         verbose_name = S.TREE

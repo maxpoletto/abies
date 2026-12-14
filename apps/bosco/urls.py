@@ -46,6 +46,7 @@ urlpatterns = [
     path('pai/form/<int:tree_id>/', views.pai_form_view,
          name='bosco-pai-form-edit'),
     path('pai/save/', views.pai_save_view, name='bosco-pai-save'),
+    path('pai/delete-preview/', views.pai_delete_view, {'preview': True}, name='bosco-pai-delete-preview'),
     path('pai/delete/', views.pai_delete_view, name='bosco-pai-delete'),
     path('future-production/data/', views.future_production_data,
          name='bosco-future-production-data'),

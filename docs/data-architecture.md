@@ -532,7 +532,7 @@ retain the same contract with their intervention scope and metadata options.
 
 Multi-row deletion removes an explicit list of records in one operation. It is
 available for harvest records, harvest-plan interventions, marked trees,
-sampled-tree measurements and observations. The server leaves the entire selection
+sampled-tree measurements, PAI trees and observations. The server leaves the entire selection
 in place if even one selected record cannot be deleted.
 The [UI design patterns](ui-design-patterns.md#multi-row-deletion) describe how
 users enter selection mode and confirm the records they want to remove.
@@ -573,11 +573,21 @@ The endpoint also limits which records can belong to the operation:
 | `/api/piano-di-taglio/item/delete/` | Interventions belonging to the supplied `harvest_plan_id` |
 | `/api/piano-di-taglio/mark/delete/` | Marks belonging to the supplied `harvest_plan_item_id` |
 | `/api/campionamenti/tree/delete/` | Measurements belonging to the supplied `survey_id` |
+| `/api/bosco/pai/delete/` | Current PAI entries in the supplied `region_id`, with all measurements of the selected physical trees in that region |
 | `/api/bosco/observations/delete/` | Observations in the supplied `region_id` and legacy observations without a stored region |
 
 The scope fields in the table are required for multi-row requests.
 Writer/admin permissions and CSRF checks apply as for single-row deletion.
 Observation deletion schedules removal of the associated files after commit.
+
+PAI deletion includes a preview. The client posts the selected IDs, versions
+and region to `/api/bosco/pai/delete-preview/`. The confirmation shows every
+current PAI entry for the selected physical trees, even if an earlier number
+is hidden by a filter. It also shows the number of measurements and the
+surveys involved. The delete request includes the preview’s `checksum`.
+The server checks the complete measurement history again under the write
+lock. A change to an older measurement, an added or removed measurement,
+or a measurement in another region blocks the entire operation.
 
 `/api/bosco/observations/archive/` uses the same versioned selection and
 region scope. The boolean `archived` specifies the target state. The response
@@ -615,6 +625,10 @@ Parent and related data are updated according to the operation:
 - Sampled-tree deletion keeps the physical trees and sample visits. Its response
   includes the resulting sample/survey summaries and any preserved-tree record
   that must be removed or replaced by an earlier measurement.
+- PAI deletion removes the measurements of each physical tree, retaining
+  visits and trees referenced by marks. It removes the corresponding current
+  PAI rows from the cache and invalidates the affected survey data, sample
+  and survey summaries, parcels and dendrometry.
 - Mark deletion removes a physical tree only when no other marks or sampled
   measurements still refer to it. Intervention deletion also removes its owned
   worksite-transition history, once its protected records are gone.

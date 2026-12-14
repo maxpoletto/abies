@@ -17,9 +17,10 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
     <p>Puoi mostrare o nascondere i <strong>Confini particelle</strong> e la
       <strong>Viabilità</strong> in tutte le modalità. Apri Viabilità per scegliere i tipi di percorso.</p>
     <p>In <strong>Piante ad accrescimento indefinito</strong> puoi filtrare gli alberi per particella e specie.</p>
-    <p>In <strong>Osservazioni</strong> seleziona un punto sulla mappa o spunta una riga
-      nella <strong>Tabella</strong>. Con <strong>Dettagli</strong> puoi vedere le foto.
-      <strong>Raggruppa</strong> porta le osservazioni selezionate in cima alla tabella.</p>
+    <p>Per le piante e le <strong>Osservazioni</strong> seleziona un punto sulla mappa
+      o spunta una riga nella <strong>Tabella</strong>. <strong>Raggruppa</strong> porta
+      le righe selezionate in cima. In <strong>Dettagli</strong> puoi vedere i dati della
+      pianta o le foto dell’osservazione.</p>
     <h3>Indici satellitari</h3>
     <p>Questi indici sono calcolati utilizzando le diverse bande spettrali
     rilevate dal satellite Copernicus Sentinel-2. B02 è la banda blu, B04 la
@@ -42,6 +43,16 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
   </div>
 </template>
 
+<template id="tmpl-pai-detail">
+  <div class="bosco-pai-detail">
+    <h2>Pianta ad accrescimento indefinito</h2>
+    <dl class="bosco-point-detail"></dl>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
+    </div>
+  </div>
+</template>
+
 <template id="tmpl-bosco-page">
   <div class="bosco-page map-workspace">
     <div class="map-workspace-column">
@@ -50,9 +61,9 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
           {% include "base/_partials/_map_help_button.html" with title="Guida all’utilizzo" only %}
         </div>
       </div>
-      <div class="bosco-observation-panel">
-        <div class="bosco-map-actions" data-target="observation-actions"></div>
-        <section class="bosco-observation-list" aria-label="Tabella osservazioni" hidden></section>
+      <div class="bosco-point-panel">
+        <div class="bosco-map-actions" data-target="point-actions"></div>
+        <section class="bosco-point-list" aria-label="Tabella dei punti" hidden></section>
       </div>
     </div>
 
@@ -174,9 +185,6 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
           </div>
           <ul class="map-workspace-list" aria-labelledby="bosco-pai-species-label"
               data-target="pai-species"></ul>
-          {% if user.can_modify %}
-          <button type="button" class="btn btn-create bosco-add-pai" data-action="add-pai">+ Aggiungi</button>
-          {% endif %}
         </section>
 
         <section class="bosco-sidebar-section" data-mode-panel="4" hidden>
@@ -202,15 +210,17 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
             </div>
           </div>
           <p class="bosco-hint" data-target="observation-summary"></p>
-          <button type="button" class="btn" data-action="clear-observation-search" hidden>
+        </section>
+
+        <div class="bosco-point-controls" hidden>
+          <button type="button" class="btn" data-action="clear-point-search" hidden>
             Cancella filtro «<span></span>»
           </button>
-          <button type="button" class="btn" data-action="observation-list" aria-expanded="false">Tabella</button>
+          <button type="button" class="btn" data-action="point-list" aria-expanded="false">Tabella</button>
           {% if user.can_modify %}
-          <button type="button" class="btn btn-create"
-                  data-action="add-observation">+ Aggiungi</button>
+          <button type="button" class="btn btn-create" data-action="add-point">+ Aggiungi</button>
           {% endif %}
-        </section>
+        </div>
       </div>
     </aside>
 

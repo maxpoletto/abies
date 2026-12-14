@@ -56,7 +56,9 @@ const digest = {
 };
 
 const trees = P.buildPreservedTrees(digest);
-assertEqual(trees.length, 4, 'buildPreservedTrees: ignores invalid coordinates');
+assertEqual(trees.length, 5, 'PAI trees without positions are still available in the table');
+assertEqual(Number.isFinite(trees.at(-1).lat), false, 'A missing coordinate never becomes zero');
+assertEqual(trees[1].hMeasured, null, 'Unknown height does not imply an estimated height');
 assertEqual(trees[0], {
   id: 1, version: 1, treeId: 101, parcelId: 10, speciesId: 5,
   region: 'Capistrano', parcel: '2', species: 'Abete', number: 7,

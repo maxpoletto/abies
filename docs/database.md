@@ -595,8 +595,12 @@ survey may contain preserved-tree observations.
   `1970-01-01` sample per parcel. Unknown heights are stored as `h_m=NULL`
   and `h_measured=false`.
 
-This lets preserved trees have repeated measurement history while keeping the
-same tree identity.
+Deleting a measurement in Campionamenti leaves the physical tree intact.
+The most recent remaining measurement for the PAI number becomes visible in
+Bosco. **Elimina** in Bosco’s PAI table instead uses `tree_id` to remove the
+entire measurement history. It keeps the survey visits and any marks. The
+physical `tree` row is removed only when neither `tree_sample` nor `tree_mark`
+references it. A selection spanning multiple comprese is rejected in full.
 
 ### Marks
 

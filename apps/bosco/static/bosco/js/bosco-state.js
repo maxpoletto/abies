@@ -67,6 +67,7 @@ export function readBoscoParams(params, regionIds = []) {
   const modeRaw = String(paramValue(params, 'm') || DEFAULT_MODE);
   const mode = BOSCO_MODES.includes(modeRaw) ? modeRaw : DEFAULT_MODE;
 
+  const pointPrefix = mode === MODE_PAI ? 'p' : 'o';
   const mtRaw = String(paramValue(params, 'mt') || DEFAULT_MAP_TYPE_TOKEN);
   const mt = MAP_TYPE_TOKENS[mtRaw] || /^h[0-9]+m$/.test(mtRaw) ? mtRaw : DEFAULT_MAP_TYPE_TOKEN;
 
@@ -112,8 +113,9 @@ export function readBoscoParams(params, regionIds = []) {
     hideRoads: paramValue(params, 'nr') === '1',
     hiddenRoadTypes: parseIdList(paramValue(params, 'ns')),
     observationStatus: ['archived', 'all'].includes(paramValue(params, 'oa')) ? paramValue(params, 'oa') : 'active',
-    observationList: paramValue(params, 'ol') === '1',
-    observationSearch: paramValue(params, 'of') || '',
+    pointPrefix,
+    pointList: paramValue(params, pointPrefix + 'l') === '1',
+    pointSearch: paramValue(params, pointPrefix + 'f') || '',
     observationCategoryIds: parseOptionalIdList(paramValue(params, 'oc')),
     observationMonthFrom: observationMonthParam(params, 'oy1', '01'),
     observationMonthTo: observationMonthParam(params, 'oy2', '12'),

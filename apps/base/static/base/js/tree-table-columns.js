@@ -47,16 +47,19 @@ export const STRUCTURED_TREE_COLUMNS = {
 
 const withDash = format => value => value == null || value === '' ? '-' : format(value);
 const decimal2 = withDash(fmtDecimal2);
-const marked = {
+export const NUMBERED_TREE_COLUMNS = {
   ...shared,
   [S.COL_DATE]: date,
   [S.COL_NUMBER]: number,
-  [S.COL_GROUP]: {label: S.COL_GROUP, width: number.width},
   [S.COL_H_M]: { ...shared[S.COL_H_M], formatter: decimal2 },
+  [VERSION]: { hidden: true },
+};
+const marked = {
+  ...NUMBERED_TREE_COLUMNS,
+  [S.COL_GROUP]: {label: S.COL_GROUP, width: number.width},
   [S.COL_V_M3]: { ...shared[S.COL_V_M3], formatter: withDash(fmtDecimal3) },
   [S.COL_MASS_Q]: { ...shared[S.COL_MASS_Q], formatter: decimal2 },
   [S.COL_OPERATOR]: { width: '100px' },
-  [VERSION]: { hidden: true },
 };
 
 export function buildMarkTreeColumnDefs(columns, showParcel) {
