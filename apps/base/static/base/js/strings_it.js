@@ -842,7 +842,7 @@ export const CARTOGRAPHY_CLOSE_SKETCH = 'Chiudi il poligono';
 // Backup
 export const BACKUP = {
   date: 'Data e ora (UTC)', local: 'Server', remote: 'OneDrive', verified: 'Verificato',
-  scheduled: 'Programmato', predeploy: 'Prima del rilascio', other: 'Altro',
+  scheduled: 'Programmato', predeploy: 'Pre-aggiornamento', other: 'Altro',
   units: ['B', 'KiB', 'MiB', 'GiB', 'TiB'],
   empty: 'Nessun backup sul server.',
   overdue: 'Nessun backup programmato sul server nelle ultime 36 ore.',
