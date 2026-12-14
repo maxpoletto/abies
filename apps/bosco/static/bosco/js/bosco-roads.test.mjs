@@ -25,7 +25,9 @@ globalThis.L = {
 };
 const panel = new Element(), controls = new Element();
 controls.dataset.target = 'road-types';
-panel.append(controls);
+const all = new Element('input');
+all.dataset.action = 'choose-matching';
+panel.append(all, controls);
 const feature = {id: 7, properties: {name: '<test>', road_type: 'Pista', road_type_id: 3, sort_order: 30}};
 const roads = new BoscoRoads({fire: (type, event) => clicks.push([type, event]),
   getPane: () => null, createPane: () => ({style: {}})}, [feature], panel, () => {}, {
@@ -42,6 +44,11 @@ const event = {latlng: {lat: 38, lng: 16}};
 layer.click(event);
 assert.equal(selected, null, 'The ruler owns road clicks');
 assert.deepEqual(clicks, [['click', event]], 'The geographic click reaches the ruler exactly once');
+roads.apply([], true);
+assert.equal(roads.groups.get(3).checkbox.checked, true);
+assert.equal(roads.groups.get(3).checkbox.disabled, true);
+assert.equal(all.checked && all.disabled, true);
 roads.apply([3]);
+assert.equal(all.checked || all.disabled, false);
 assert.equal(roads.groups.get(3).checkbox.checked, false);
 console.log('Road layers: selection, ruler routing and type filters passed');

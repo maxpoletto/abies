@@ -290,7 +290,7 @@ run these migrations. See [Ipso integration](ipso-abies.md#server-and-mobile-sto
 ## Observations
 
 - observation: (id:int, date:date, text:string, lat:real, lon:real,
-  region_id:int nullable, acc_m:int nullable, operator:string, source:string,
+  region_id:int nullable, acc_m:int nullable, operator:string, archived:bool, source:string,
   upload_session_id:string, client_record_id:string,
   import_fingerprint:string nullable, created_by_id:int nullable)
   - A point observation recorded in the forest. `lat` and `lon` are required;
@@ -298,6 +298,8 @@ run these migrations. See [Ipso integration](ipso-abies.md#server-and-mobile-sto
     legacy/repair rows; new Ipso observation imports require a valid region.
     `acc_m` records GPS accuracy in meters when available. Line/polygon
     cartography is intentionally separate and not represented by this table.
+  - `archived` defaults to false. Archiving hides the observation from the
+    active list and map while preserving its categories, photos and provenance.
   - `operator` is the field operator name when supplied by Ipso.
     `created_by_id` is the authenticated Abies user who created or imported
     the row. `source`, `upload_session_id`, `client_record_id`, and

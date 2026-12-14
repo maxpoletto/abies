@@ -21,7 +21,7 @@ const staticModule = rel => pathToFileURL(path.join(staticRoot, rel)).href;
 const O = await import(staticModule('bosco/js/bosco-observations.js'));
 const S = await import(staticModule('base/js/strings.js'));
 const {
-  COLUMNS, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_ID, FIELD_NAME,
+  COLUMNS, FIELD_ARCHIVED, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_ID, FIELD_NAME,
   FIELD_LAT, FIELD_LON, FIELD_ORIGINAL_FILENAME, FIELD_PHOTO_COUNT,
   FIELD_REGION_ID, FIELD_SIZE_BYTES, ROW_ID, ROWS, VERSION,
 } = await import(staticModule('base/js/constants.js'));
@@ -60,7 +60,7 @@ delete globalThis.document;
 const digest = {
   [COLUMNS]: [ROW_ID, VERSION, FIELD_REGION_ID, FIELD_CATEGORY_IDS,
     S.COL_DATE, S.COL_TEXT, S.COL_LAT, S.COL_LON, S.CSV_COL_ACC_M,
-    S.COL_OPERATOR, S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT],
+    S.COL_OPERATOR, S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT, FIELD_ARCHIVED],
   [FIELD_CATEGORIES]: [
     { [FIELD_ID]: 13, [FIELD_NAME]: 'incendio' },
     { [FIELD_ID]: 12, [FIELD_NAME]: 'fitosanitario' },
@@ -71,7 +71,7 @@ const digest = {
     [1, 1, 1, [10, 11], '2026-07-25', 'Frana sul sentiero', 38.5, 16.3, 4,
       'Mario', ['viabilità, interna', 'rifiuti'], 2],
     [2, 1, 2, [12], '2025-05-10', 'Chioma secca', 38.7, 16.6, '', '',
-      ['fitosanitario'], 0],
+      ['fitosanitario'], 0, true],
     [3, 1, 1, [10], '2026-01-03', 'Fuori particella', 39.0, 17.0, 7,
       'Mario', ['viabilità, interna'], 0],
     [4, 1, null, [11], '2026-01-04', 'Storica in particella', 38.4, 16.2,
@@ -81,6 +81,9 @@ const digest = {
 };
 
 const observations = O.buildObservations(digest);
+
+assertEqual(O.filterObservations(observations, { status: 'archived' }).map(o => o.id), [2], 'archive only');
+assertEqual(O.filterObservations(observations, { status: 'active' }).map(o => o.id), [1, 3, 4], 'active includes older records');
 assertEqual(observations.length, 4, 'buildObservations: ignores invalid coords');
 assertEqual({
   id: observations[0].id,

@@ -1,6 +1,6 @@
 import * as S from '../../base/js/strings.js';
 import {
-  COLUMNS, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CONTENT_TYPE, FIELD_ID, FIELD_LAT,
+  COLUMNS, FIELD_ARCHIVED, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CONTENT_TYPE, FIELD_ID, FIELD_LAT,
   FIELD_LON, FIELD_NAME, FIELD_ORIGINAL_FILENAME, FIELD_PHOTO_COUNT,
   FIELD_REGION_ID, FIELD_SIZE_BYTES, FIELD_THUMBNAIL_URL, FIELD_URL, ROW_ID, ROWS, VERSION,
 } from '../../base/js/constants.js';
@@ -32,6 +32,7 @@ export function buildObservations(digest) {
       lon,
       accM: toNumber(row[c[S.CSV_COL_ACC_M]], null),
       operator: row[c[S.COL_OPERATOR]] || '',
+      archived: !!row[c[FIELD_ARCHIVED]],
       photoCount: toNumber(row[c[FIELD_PHOTO_COUNT]], 0) || 0,
       region: '',
       parcel: '',
@@ -72,7 +73,7 @@ export function attributeObservationParcels(observations, features) {
 
 export function filterObservations(
   observations, {
-    regionId = null, region = '', categoryIds = null, yearFrom = null, yearTo = null,
+    regionId = null, region = '', status = 'all', categoryIds = null, yearFrom = null, yearTo = null,
   } = {},
 ) {
   const categories = categoryIds == null ? null : new Set(categoryIds);
@@ -82,6 +83,7 @@ export function filterObservations(
         if (obs.regionId !== regionId) return false;
       } else if (region && obs.region !== region) return false;
     } else if (region && obs.region !== region) return false;
+    if (status !== 'all' && !!obs.archived !== (status === 'archived')) return false;
     if (categories && !obs.categoryIds.some(id => categories.has(id))) return false;
     if (Number.isInteger(yearFrom) && (!Number.isInteger(obs.year) || obs.year < yearFrom)) return false;
     if (Number.isInteger(yearTo) && (!Number.isInteger(obs.year) || obs.year > yearTo)) return false;

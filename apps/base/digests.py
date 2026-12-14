@@ -44,7 +44,7 @@ from config.constants import (
     DIGEST_PARCELS,
     DIGEST_PARCEL_DENDROMETRY, DIGEST_PARCEL_DENDROMETRY_POINTS,
     DIGEST_PREFIX_MARK_TREES, DIGEST_PREFIX_SAMPLED_TREES,
-    DIGEST_OBSERVATIONS, DIGEST_PRESERVED_TREES, FIELD_CATEGORIES,
+    DIGEST_OBSERVATIONS, DIGEST_PRESERVED_TREES, FIELD_ARCHIVED, FIELD_CATEGORIES,
     FIELD_CATEGORY_IDS, FIELD_DEFAULT_PLAN_ID, FIELD_DIAMETER_CLASS_MODE, FIELD_FIRST_DATE, FIELD_ID,
     FIELD_LAST_DATE, FIELD_TIMESTAMP_LABEL, FIELD_SELECTED_PLAN, FIELD_CALENDAR, FIELD_YEARS, FIELD_PLANS,
     FIELD_PARCEL_ID, FIELD_YEAR_START, FIELD_YEAR_END,
@@ -609,6 +609,7 @@ def _audit_configs() -> list:
             'sort_order': S.CSV_COL_SORT_ORDER, 'active': S.COL_ACTIVE,
         }),
         (Observation, S.TABLE_OBSERVATION, {
+            FIELD_ARCHIVED: S.COL_ARCHIVED,
             'date': S.COL_DATE,
             'region_id': S.COL_REGION,
             'text': S.COL_TEXT,
@@ -1495,7 +1496,7 @@ def generate_preserved_trees() -> None:
 OBSERVATION_COLUMNS = [
     ROW_ID, VERSION, FIELD_REGION_ID, FIELD_CATEGORY_IDS, S.COL_DATE, S.COL_TEXT,
     S.COL_LAT, S.COL_LON, S.CSV_COL_ACC_M, S.COL_OPERATOR,
-    S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT,
+    S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT, FIELD_ARCHIVED,
 ]
 
 
@@ -1514,7 +1515,7 @@ def build_observation_record(observation) -> list:
         observation.id, observation.version, observation.region_id, category_ids,
         observation.date.isoformat(), observation.text, observation.lat,
         observation.lon, observation.acc_m, observation.operator,
-        category_names, getattr(observation, 'photo_count', 0),
+        category_names, getattr(observation, 'photo_count', 0), observation.archived,
     ]
 
 

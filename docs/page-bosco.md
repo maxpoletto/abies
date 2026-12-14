@@ -26,18 +26,23 @@ The page layout is a map with sidebar, as described under `Maps` in
 hosts (top to bottom):
 
 1. Standard map nav header (status panel, region pulldown).
-2. **Mode** radio group (the page's primary control):
+2. **Confini particelle** and **Viabilità**.
+3. **Mode** radio group (the page's primary control):
    - Caratteristiche (default)
    - Evoluzione
    - Piante ad accrescimento indefinito
    - Osservazioni
-3. Per-mode controls (see below).
+4. Per-mode controls (see below).
 
 The question mark below the sidebar toggle opens **Guida a Bosco**, with an
 overview of the map modes and explanations of NDVI, NDMI and EVI. **Chiudi**
 and Escape close the guide and return to the map.
 
-The **Viabilità** controls appear for a compresa with published roads.
+**Confini particelle** toggles parcel outlines in all modes. Thematic
+fills, hover information, parcel clicks and printable maps remain available.
+**Viabilità** appears for a compresa with published roads. Its list starts
+collapsed. The switch hides or shows the entire layer, preserving the chosen
+road types even when the list is closed.
 Each checkbox controls one configured road type across the Bosco modes. Hidden
 type IDs are stored in the `ns` query parameter, so reloading the page keeps
 the selection. The overlay comes from `/api/geo/roads.geojson`. Bosco frames
@@ -62,9 +67,8 @@ parcels opens on its roads.
 - In PAI mode, **click** on the map prompts writers to insert a new preserved
   tree at that coordinate; confirming opens the PAI add form with lat/lon
   prefilled, and with the parcel preselected when the click was inside one.
-- In Osservazioni mode, **hover** on an observation dot shows its text, date,
-  categories, and photo count. **Click** opens a standard detail modal with
-  the full text, coordinates, operator, categories, and any photos.
+- In Osservazioni mode, hovering shows observation details and the photo
+  count. Clicking selects the observation. **Dettagli** opens its photos.
 - **Click** on a published road opens a read-only modal in every map mode.
   It shows the road's name, type and horizontal length along its vertices.
   A road click does not also select the parcel beneath it. While the ruler
@@ -118,7 +122,7 @@ spacing increase to bound request size and processing time.
   Pull-down with a subset of the features from the "Visualizza caratteristiche"
   part of Boscoscopio:
   - Caratteristiche
-    - Solo confini
+    - Mappa di base
     - Età media (a)
     - Governo
     - Alt. media (m)
@@ -138,10 +142,10 @@ spacing increase to bound request size and processing time.
   prepared rectangle. One-metre terrain has native tiles through zoom 20.
   [Terrain layers and coverage](terrain-models.md#map-display)
 
-  Below the pullodown, a checkbox for "Aree catastali" (default unchecked, uses
+  Below the pulldown, a checkbox for "Aree catastali" (default unchecked, uses
   computed surface area from parcel geometries).
 
-  **Solo confini** (`q=0`) shows parcel outlines without a visible fill, using
+  **Mappa di base** (`q=0`) shows parcel outlines without a visible fill, using
   bright yellow (`#ffff00`) on Satellite, red (`#ff0000`) on Topo, and dark
   green (`#006400`) on OSM.
   Changing the basemap updates the outlines. Hover details and parcel clicks
@@ -289,7 +293,8 @@ spacing increase to bound request size and processing time.
   - Top: parcels of the current region (with PAI count in parens).
   - Bottom: species (color-coded dot, name, count).
 
-  Under each list are `Tutte` / `Nessuna` buttons.
+  Each list has a tri-state **Tutte** checkbox. The total above the lists
+  counts trees matching both filters, including those outside the viewport.
 
   Map shows parcel borders and per-tree dots colored by species.
 
@@ -311,27 +316,19 @@ spacing increase to bound request size and processing time.
 
 - **Osservazioni**
 
-  Scrollable category list with in-scope counts, `Tutte` / `Nessuna` buttons,
-  and two year selectors (`Da`, `A`) for year-granularity filtering. The
-  category list includes all active observation categories, including zero-count
-  categories. Year selectors include every year from the first to the last
-  observation in the selected region. If the selected region has no
-  observations, Bosco hides these controls and shows only `Nessuna
-  osservazione.` The map shows
-  dark-green point markers for observations assigned to the currently selected
-  region. Parcel geometry is used only to enrich points with a parcel name when
-  the coordinate falls inside a known parcel.
+  **Stato**, the category checkboxes and the **Da** and **A** year selectors
+  filter the map and **Elenco** together. The category heading includes a
+  tri-state **Tutte** checkbox. The sidebar shows how many observations match.
+  **Elenco** opens the searchable table below the map or fills the workspace
+  on a phone. The table and the map share a selection and action bar.
 
   Writers see a `+ Aggiungi` button. Clicking it opens the standard
   `Nuova osservazione` modal for the current region with blank coordinates;
   clicking a blank map point in Osservazioni mode opens the same modal with
   lat/lon prefilled.
 
-  Clicking a dot opens a standard modal with date, region, text, categories,
-  lat/lon, GPS accuracy, operator, and photo thumbnails/links. Writers also
-  see `Modifica` and `Elimina`; editing reuses the same modal and deletion uses
-  the shared confirmation flow. Full behavior is documented in
-  `page-osservazioni.md`. Observations with an
+  The [observation guide](page-osservazioni.md#bosco-observations-layer)
+  describes selection, photos, editing and archiving. Observations with an
   explicit region are shown even when their coordinates fall outside all parcel
   polygons. Legacy observations without a region are shown only when geometry
   can assign them to the current region.
@@ -418,7 +415,7 @@ following the standard Abies idiom:
 
 2. **Dendrometria** (closed by default)
    - Species filter: a not very tall checkbox list of species to be displayed in
-     the following graphs, with `Tutte` / `Nessuna` buttons.
+     the following graphs, with a tri-state **Tutte le specie** checkbox.
 
    - Units checkbox for the  ("Per ettaro"): if checked, data in the quantity
      charts is per hectare, otherwise for the whole parcel/region. (Default checked.)
@@ -498,6 +495,8 @@ Sections render lazily on first expand.
   (every page state is scoped to one region; see also CLAUDE.md
   "Maps").  Stale `c=N` (deleted region) falls back to the first
   region by name.
+- `nb=1` hides parcel outlines. `nr=1` hides all roads, and `ns=` lists
+  the individually hidden road types.
 - `m=1|2|3|4` — mode: 1 = Caratteristiche (default), 2 = Evoluzione,
   3 = Piante ad accrescimento indefinito, 4 = Osservazioni.
 
@@ -531,6 +530,8 @@ Cross-mode summary:
 - Evoluzione (`m=2`): `q=`, `d1=`/`d2=`, `fa=`, `fc=`, `fh=`.
 - PAI (`m=3`): `pp=` parcels list, `ps=` species list.
 - Osservazioni (`m=4`): `oc=` category list, `oy1=`/`oy2=` year range.
+  `oa=archived|all` sets the status filter (default active). `ol=1` opens
+  the list. `of=`, `osc=` and `oso=` hold the search, sort column and order.
 
 ### Cross-page links into Bosco
 
@@ -653,12 +654,10 @@ mode-switch.
   operator, and photo count. Invalidated on observation imports/writes.
 
   Columns: `row_id`, `version`, `region_id`, `category_ids`, `Data`, `Testo`,
-  `Lat`, `Lon`, `Acc_m`, `Operatore`, `Categorie`, `photo_count`. The digest
-  also includes active observation categories as top-level metadata. Photo
-  payloads are not in
-  the digest; the click modal loads observation details/photos from the
-  per-row Bosco API. Filtered client-side by the selected region, `oc=`, and
-  `oy1=`/`oy2=`. Parcel geometry supplies optional parcel names and a display
+  `Lat`, `Lon`, `Acc_m`, `Operatore`, `Categorie`, `photo_count`, `archived`.
+  The digest also includes active observation categories as top-level metadata.
+  **Dettagli** fetches the photos separately. The browser filters the digest.
+  Parcel geometry supplies optional parcel names and a display
   fallback for legacy rows with no stored `region_id`.
 
 ### Lazy on per-parcel/per-region overlay open

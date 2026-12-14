@@ -71,6 +71,7 @@ export const FIELD_TEXT = 'text';
 export const FIELD_CLIENT_PHOTO_ID = 'client_photo_id';
 export const FIELD_CATEGORY_IDS = 'category_ids';
 export const FIELD_CATEGORIES = 'categories';
+export const FIELD_ARCHIVED = 'archived';
 export const FIELD_PHOTO_COUNT = 'photo_count';
 export const FIELD_PHOTOS = 'photos';
 export const FIELD_EXISTING_PHOTO_IDS = 'existing_photo_ids';

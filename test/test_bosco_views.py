@@ -450,6 +450,62 @@ def test_observation_delete_removes_observation(writer_client, tmp_path, setting
     }]
 
 
+@pytest.mark.parametrize('operation', ['archive', 'delete'])
+def test_observation_selection_is_atomic_and_versioned(
+        writer_client, reader_client, regions, settings, tmp_path, django_capture_on_commit_callbacks, operation):
+    settings.OBSERVATION_MEDIA_DIR = tmp_path
+    region = regions[0]
+    first, second = [
+        Observation.objects.create(region=region, date='2026-07-25', text=text, lat=38.5, lon=16.3)
+        for text in ('One', 'Two')
+    ]
+    photo = _stored_observation_photo(tmp_path, first, 'first.jpg', b'photo', 'c' * 64)
+    path = photo.absolute_path()
+    url = f'/api/bosco/observations/{operation}/'
+    rows = [{ROW_ID: item.pk, VERSION: item.version} for item in (first, second)]
+    body = {ROWS: rows, FIELD_REGION_ID: region.pk, FIELD_NONCE: f'obs-{operation}'}
+    if operation == 'archive':
+        body['archived'] = True
+
+    def submit(payload, client=writer_client):
+        return client.post(url, payload, content_type='application/json')
+
+    assert submit(body, reader_client).status_code == 403
+    assert submit({**body, ROWS: []}).status_code == 400
+    assert submit({**body, ROWS: [rows[0], rows[0]]}).status_code == 400
+    assert submit({**body, FIELD_REGION_ID: region.pk + 1000}).status_code == 404
+    assert submit({**body, FIELD_REGION_ID: regions[1].pk}).status_code == 404
+    if operation == 'archive':
+        assert submit({**body, 'archived': 'false'}).status_code == 400
+    for bad_id, status in [(second.pk, 400), (second.pk + 1000, 404)]:
+        response = submit({**body, ROWS: [rows[0], {ROW_ID: bad_id, VERSION: 42}]})
+        assert response.status_code == status
+        if status == 400:
+            assert response.json()[STATUS] == STATUS_CONFLICT
+    first.refresh_from_db()
+    assert not first.archived and first.version == rows[0][VERSION]
+    assert path.is_file()
+    with django_capture_on_commit_callbacks(execute=True):
+        response = submit(body)
+    assert response.status_code == 200
+    assert submit(body).json() == response.json()
+    if operation == 'delete':
+        assert [r[ROW_ID] for r in response.json()[DELETES]] == [first.pk, second.pk]
+        assert not Observation.objects.exists()
+        assert not path.exists()
+    else:
+        assert path.is_file()
+        assert Observation.objects.filter(archived=True, version=first.version + 1).count() == 2
+        assert [r[RECORD] for r in response.json()[PATCHES]] == [
+            _observation_digest_record(first), _observation_digest_record(second)]
+        assert first.history.first().archived
+        for row in rows:
+            row[VERSION] += 1
+        assert submit({**body, 'archived': False, FIELD_NONCE: 'restore'}).status_code == 200
+        assert Observation.objects.filter(archived=False, version=first.version + 2).count() == 2
+        assert path.is_file()
+
+
 def _jpeg_upload(name='photo.jpg', content=None):
     return SimpleUploadedFile(name, image_bytes() if content is None else content,
                               content_type='image/jpeg')

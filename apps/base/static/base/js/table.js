@@ -129,6 +129,9 @@ export class TableWrapper {
    * @param {function(number, Array): void} [opts.onRowClick] — defaults to the permitted edit action.
    * @param {boolean} [opts.selectable=false] — row selection for readers too; automatic for batch actions.
    * @param {function(Array<Array>): void} [opts.onSelectionChange]
+   * @param {HTMLElement} [opts.selectionHost] — optional action bar host shared with a map.
+   * @param {Array<{key:string, label:string|function, enabled?:function, onClick:function}>} [opts.selectionActions]
+   *   Caller supplies permitted actions. Returning true clears the selection.
    * @param {function(HTMLElement, any[][], string[]): void} [opts.renderSummaryRow]
    *   Renders a footer row from all rows retained by the table filters.
    */
@@ -150,7 +153,6 @@ export class TableWrapper {
       && !!(this.actions.onDeleteSelected || this.actions.onEditSelected);
     this.onRowClick = opts.onRowClick || (this.canModify ? this.actions.onEdit : null);
     this.onSelectionChange = opts.onSelectionChange || null;
-    this._selectedFirst = false;
     this.renderSummaryRow = opts.renderSummaryRow || null;
     this._searchText = opts.searchText || '';
     this._externalFilter = null;
@@ -166,6 +168,8 @@ export class TableWrapper {
     this._tableEl = null;
     this._summaryEl = null;
     this._selectedRowId = null;
+    this.selectionHost = opts.selectionHost;
+    this.selectionActions = opts.selectionActions || [];
     this._selectionBusy = false;
     this._selection = new Map();
     this._selectionAnchorId = null;
@@ -273,7 +277,9 @@ export class TableWrapper {
     if (!this.selectable || this._selectionBusy) return;
     const row = this.getFilteredRows().find(row => row[ROW_ID_COL] === rowId);
     if (!row) return;
-    this._selectRow(row, !this._selection.has(rowId));
+    const selecting = !this._selection.has(rowId);
+    this._selectRow(row, selecting);
+    if (selecting) this._groupSelection();
     this._selectionAnchorId = rowId;
     this._selectionChanged();
   }
@@ -283,7 +289,7 @@ export class TableWrapper {
     return {
       columns: [...this._digestColumns], sort: this.getSort(),
       searchText: this._searchText, filterKey: this._externalFilterKey,
-      page: this._table?.currentPage || 1, selectedFirst: this._selectedFirst,
+      page: this._table?.currentPage || 1, groupedIds: [...(this._table?.groupRanks?.keys() || [])],
       selectedRows: this.getSelectedRows().map(row => [...row]),
     };
   }
@@ -303,8 +309,7 @@ export class TableWrapper {
     this._clearSelection();
     if (valid) {
       for (const row of state.selectedRows) this._selectRow(rows.get(row[ROW_ID_COL]), true);
-      this._selectedFirst = this._selection.size > 0 && state.selectedFirst;
-      this._refreshSelectionOrder();
+      if (state.groupedIds.length) this._refreshSelectionOrder(state.groupedIds);
       this._applySelectedRow();
       this.onSelectionChange?.(this.getSelectedRows());
     }
@@ -314,6 +319,7 @@ export class TableWrapper {
   /** Tear down DOM and timers. */
   destroy() {
     this._disposed = true;
+    this._selectionBar?.remove();
     this._selection.clear();
     this._selectionAnchorId = null;
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
@@ -470,8 +476,7 @@ export class TableWrapper {
       tableOptions.controlsEnd = this._toolbarEndEl ?? document.createElement('div');
     }
 
-    const SortableTable = withNaturalSort(window.SortableTable,
-      () => this._selectedFirst ? this._selection : null);
+    const SortableTable = withNaturalSort(window.SortableTable);
     this._table = new SortableTable(tableOptions);
     for (const header of this._tableEl.querySelectorAll('.sortable-table-header')) {
       const title = this.columnDefs[header.dataset.column]?.headerTitle;
@@ -650,11 +655,10 @@ export class TableWrapper {
     bar.appendChild(count);
     for (const [kind, label, intent, handler] of [
       ['first', this.labels.selectedFirst, '', () => {
-        this._selectedFirst = !this._selectedFirst;
-        this._table.currentPage = 1;
-        this._refreshSelectionOrder();
+        this._groupSelection();
         this._applySelectedRow();
       }],
+      ...this.selectionActions.map(action => [action.key, '', '', () => this._runSelectionAction(action.key, action)]),
       ['edit', this.labels.actionEdit, 'btn-save', () => this._runSelectionAction('edit')],
       ['delete', this.labels.actionDelete, 'btn-delete', () => this._runSelectionAction('delete')],
       ['clear', this.labels.clearSelection, '', () => this._clearSelection()],
@@ -671,6 +675,10 @@ export class TableWrapper {
       bar.appendChild(button);
     }
     this._selectionBar = bar;
+    if (this.selectionHost) {
+      this.selectionHost.appendChild(bar);
+      return;
+    }
     if (!this._toolbarStartEl) {
       this._toolbarStartEl = document.createElement('div');
       this._toolbarStartEl.className = 'table-toolbar-spacer';
@@ -754,28 +762,44 @@ export class TableWrapper {
       button.hidden = count === 0;
       button.disabled = this._selectionBusy;
     }
+    if (count && this.selectionActions.length) {
+      const rows = this.getSelectedRows();
+      for (const action of this.selectionActions) {
+        const button = this._selectionBar.querySelector(`.table-selection-${action.key}`);
+        button.textContent = typeof action.label === 'function' ? action.label(rows) : action.label;
+        button.disabled = this._selectionBusy || (action.enabled && !action.enabled(rows));
+      }
+    }
     const edit = this._selectionBar.querySelector('.table-selection-edit');
     if (edit) {
       const unavailable = !this.actions.onEditSelected && (count > 1 || !this.actions.onEdit);
       edit.disabled = this._selectionBusy || unavailable;
       edit.title = unavailable ? this.labels.bulkEditUnavailable : '';
     }
-    this._selectionBar.querySelector('.table-selected-first')?.setAttribute('aria-pressed', String(this._selectedFirst));
   }
 
   _clearSelection() {
     this._selectionAnchorId = null;
     if (!this._selection?.size) return;
     this._selection.clear();
-    this._selectedFirst = false;
     this._syncSelectionControls();
     this._refreshSelectionOrder();
     this._applySelectedRow();
     this.onSelectionChange?.(this.getSelectedRows());
   }
 
-  _refreshSelectionOrder() {
+  _groupSelection() {
+    this._table.currentPage = 1;
+    const viewport = this._tableEl.querySelector('.sortable-table-wrapper');
+    if (viewport) viewport.scrollTop = 0;
+    // Map insertion order records when a row was checked, regardless of the source.
+    this._refreshSelectionOrder([...this._selection.keys()].reverse());
+  }
+
+  _refreshSelectionOrder(ids = []) {
     if (!this.selectable || !this._table) return;
+    // Snapshot the order so later checkbox clicks cannot move a row under the pointer.
+    this._table.groupRanks = ids.length ? new Map(ids.map((id, rank) => [id, rank])) : null;
     const active = document.activeElement?.closest('.table-delete-checkbox');
     const focused = active && this._tableEl.contains(active) ? active : null;
     const focusedId = focused ? this.rowForElement(focused.closest('.sortable-table-row'))?.[ROW_ID_COL] : null;
@@ -790,9 +814,7 @@ export class TableWrapper {
   }
 
   _selectionChanged() {
-    const wasPrioritized = this._selectedFirst;
-    if (!this._selection.size) this._selectedFirst = false;
-    if (wasPrioritized) this._refreshSelectionOrder();
+    if (!this._selection.size && this._table.groupRanks) this._refreshSelectionOrder();
     this._applySelectedRow();
     this.onSelectionChange?.(this.getSelectedRows());
   }
@@ -815,10 +837,11 @@ export class TableWrapper {
     }
   }
 
-  async _runSelectionAction(kind) {
-    if (this._selectionBusy || !this._selection.size || !this.canModify) return;
+  async _runSelectionAction(kind, custom = null) {
+    if (this._selectionBusy || !this._selection.size || (!custom && !this.canModify)) return;
+    if (custom?.enabled && !custom.enabled(this.getSelectedRows())) return;
     const singleEdit = kind === 'edit' && this._selection.size === 1 && this.actions.onEdit;
-    const action = kind === 'edit' ? this.actions.onEditSelected : this.actions.onDeleteSelected;
+    const action = custom?.onClick || (kind === 'edit' ? this.actions.onEditSelected : this.actions.onDeleteSelected);
     if (!singleEdit && !action) return;
     this._selectionBusy = true;
     this._syncSelectionControls();
@@ -828,9 +851,9 @@ export class TableWrapper {
         await this.actions.onEdit?.([...this._selection.keys()][0]);
         return;
       }
-      const removed = await action([...this._selection.values()]);
+      const changed = await action(this.getSelectedRows());
       if (this._disposed) return;
-      if (removed) {
+      if (changed === true) {
         this._clearSelection();
         this._buildSelectionHeader();
       }
@@ -880,12 +903,20 @@ TableWrapper._idSeq = 0;
 
 // The pinned vendor exposes sorting through this hook. Keeping the extension
 // here applies it to initial sorts, header clicks, filtering and data refreshes.
-function withNaturalSort(Base, selectedRows) {
+function withNaturalSort(Base) {
   return class extends Base {
-    _rebuildData() {
-      super._rebuildData();
-      const selected = selectedRows?.();
-      if (selected) this.data.sort((a, b) => Number(selected.has(b[ROW_ID_COL])) - Number(selected.has(a[ROW_ID_COL])));
+    sort(...args) {
+      this.groupRanks = null;
+      super.sort(...args);
+    }
+    // The vendor's filter and clearFilter bypass _rebuildData.
+    updateTable() {
+      const ranks = this.groupRanks;
+      if (ranks) {
+        const rank = row => ranks.get(row[ROW_ID_COL]) ?? ranks.size;
+        this.data.sort((a, b) => rank(a) - rank(b));
+      }
+      super.updateTable();
     }
     _sortData(columnIndex, columnType, ascending) {
       if (columnType !== 'natural') return super._sortData(columnIndex, columnType, ascending);

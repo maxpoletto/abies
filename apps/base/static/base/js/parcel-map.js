@@ -250,14 +250,20 @@ export class ParcelMap {
     }
   }
 
-  /** Noninteractive orange halos shared by tree and plot selection. */
+  /** Noninteractive orange halos shared by trees, plots and observations. */
   setMarkerSelection(markers) {
-    if (!this.selectionLayer && !markers.length) return;
+    this.setPointSelection(markers.map(marker => ({
+      latlng: marker.getLatLng(), radius: marker.options.radius,
+    })));
+  }
+
+  setPointSelection(points) {
+    if (!this.selectionLayer && !points.length) return;
     this.selectionLayer ||= L.layerGroup().addTo(this.leaflet);
     this.selectionLayer.clearLayers();
-    for (const marker of markers) {
-      L.circleMarker(marker.getLatLng(), {
-        radius: marker.options.radius + 4, color: mapColor('tree-selection'),
+    for (const {latlng, radius} of points) {
+      L.circleMarker(latlng, {
+        radius: radius + 4, color: mapColor('tree-selection'),
         weight: 3, opacity: 1, fill: false, interactive: false,
       }).addTo(this.selectionLayer);
     }

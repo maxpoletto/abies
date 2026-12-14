@@ -46,6 +46,48 @@
   overflow: hidden;
 }
 
+.bosco-observation-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: #fff;
+}
+.bosco-map-actions .table-delete-bar {
+  justify-content: center;
+  padding: 6px;
+  border-top: 1px solid #ccc;
+}
+.bosco-map-actions .table-selection-count ~ .btn { min-width: 0; }
+.bosco-observation-panel:has(.bosco-observation-list[hidden]) .table-selected-first { display: none; }
+.bosco-observation-list {
+  height: calc((100vh - var(--header-height)) * .42);
+  min-height: 0;
+  padding: 0 12px 8px;
+  border-top: 1px solid #ccc;
+  container-type: inline-size;
+}
+.bosco-observation-list .table-page { height: 100%; }
+.bosco-observation-list .table-search { min-width: 0; }
+.bosco-sidebar [data-action="clear-observation-search"] { overflow-wrap: anywhere; }
+
+@container (max-width: 720px) {
+  .bosco-observation-list .sortable-table-controls-combined .sortable-table-pagination {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+  .bosco-observation-list .sortable-table-controls-end { flex: 0 0 auto; }
+}
+
+@media (max-width: 800px) {
+  .bosco-observation-panel:has(.bosco-observation-list:not([hidden])) {
+    position: absolute;
+    inset: 0;
+    z-index: 1060;
+  }
+  .bosco-observation-list { flex: 1; }
+}
+
 .bosco-satellite-raster-overlay {
   image-rendering: crisp-edges;
   image-rendering: pixelated;
@@ -77,7 +119,7 @@
   color: #173f19;
 }
 
-.bosco-sidebar-section label {
+.bosco-sidebar-section :where(label:not(.map-check)) {
   display: block;
   margin-bottom: 5px;
   font-size: 0.9rem;
@@ -118,20 +160,19 @@
   border: 0;
 }
 
-.bosco-mode-group label,
-.bosco-check {
+.bosco-mode-group label {
   display: flex;
   align-items: center;
   gap: 7px;
   font-weight: 400;
 }
 
-.bosco-check.hidden { display: none; }
+.bosco-sidebar-section .map-check { margin-bottom: 5px; font-size: 0.9rem; }
 
 .bosco-date-row {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 5px 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
   align-items: center;
 }
 
@@ -150,15 +191,16 @@
   font-weight: 700;
 }
 
-.bosco-list-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
+.bosco-date-row select { min-width: 0; }
+.bosco-sidebar .bosco-layers > .map-group-visibility {
+  justify-content: space-between;
+  font-size: 1rem;
+  font-weight: 600;
 }
-
-
+.bosco-layers { padding-bottom: 4px; margin-bottom: 8px; }
+.bosco-layers summary { color: inherit; }
 .bosco-add-pai,
-.bosco-add-observation {
+.bosco-sidebar-section[data-mode-panel="4"] > .btn {
   width: 100%;
   margin-top: 10px;
 }
@@ -266,9 +308,7 @@
 }
 
 .bosco-observation-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: 12px;
   width: 100%;
   padding: 10px 12px;
   border: 1px solid #b7c3b4;
@@ -280,12 +320,12 @@
 }
 
 .bosco-observation-choice:hover,
-.bosco-observation-choice:focus-visible {
+.bosco-observation-choice:focus-within {
   border-color: #17613a;
   background: #f2f7f1;
 }
 
-.bosco-observation-choice span {
+.bosco-observation-choice .observation-meta {
   color: #5c6859;
   font-size: 0.9rem;
 }
@@ -583,20 +623,6 @@
   display: flex;
   gap: 12px;
   margin-bottom: 8px;
-}
-
-.bosco-species-actions {
-  display: flex;
-  gap: 6px;
-  margin: 2px 0 12px;
-}
-
-.bosco-species-actions .btn {
-  flex: 0 0 auto;
-  min-width: 74px;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.84rem;
-  text-align: center;
 }
 
 .bosco-production-chart {

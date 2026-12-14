@@ -531,9 +531,9 @@ retain the same contract with their intervention scope and metadata options.
 ## Multi-row deletion
 
 Multi-row deletion removes an explicit list of records in one operation. It is
-available for harvest records, harvest-plan interventions, marked trees and
-sampled-tree measurements. The operation is all-or-nothing: if even one selected
-record cannot be deleted, the server leaves the entire selection in place.
+available for harvest records, harvest-plan interventions, marked trees,
+sampled-tree measurements and observations. The server leaves the entire selection
+in place if even one selected record cannot be deleted.
 The [UI design patterns](ui-design-patterns.md#multi-row-deletion) describe how
 users enter selection mode and confirm the records they want to remove.
 
@@ -573,11 +573,15 @@ The endpoint also limits which records can belong to the operation:
 | `/api/piano-di-taglio/item/delete/` | Interventions belonging to the supplied `harvest_plan_id` |
 | `/api/piano-di-taglio/mark/delete/` | Marks belonging to the supplied `harvest_plan_item_id` |
 | `/api/campionamenti/tree/delete/` | Measurements belonging to the supplied `survey_id` |
+| `/api/bosco/observations/delete/` | Observations in the supplied `region_id` and legacy observations without a stored region |
 
-The last three scope fields are required for multi-row requests. They prevent
-a stale or incorrectly assembled selection from deleting records belonging to
-another plan, intervention or survey. Writer/admin permissions and CSRF checks
-apply just as they do to single-row deletion.
+The scope fields in the table are required for multi-row requests.
+Writer/admin permissions and CSRF checks apply as for single-row deletion.
+Observation deletion schedules removal of the associated files after commit.
+
+`/api/bosco/observations/archive/` uses the same versioned selection and
+region scope. The boolean `archived` specifies the target state. The response
+patches the observations digest, including the edit version of each row.
 
 ### Validation and the database transaction
 

@@ -552,6 +552,7 @@ class RoadType(TimestampedModel):
 
 class Observation(TimestampedModel):
     """A geo-referenced field observation."""
+    archived = models.BooleanField(default=False)
     date = models.DateField()
     text = models.TextField(blank=True)
     lat = models.FloatField()

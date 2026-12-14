@@ -51,7 +51,7 @@ for (const bulkEdit of [true, false]) {
   await t.button('edit').dispatch();
   assert.deepEqual(edits, [1,1], 'One checked row opens the single form');
   t.table.toggleSelection(32);
-  assert.equal(t.table._table.currentPage, 1, 'Off-page map selection leaves pagination alone');
+  assert.equal(t.table._table.currentPage, 1, 'Map selection opens the first page');
   assert.equal(t.button('edit').hidden, false, 'Multi-edit remains visible for every operational table');
   assert.equal(t.button('edit').disabled, !bulkEdit);
   assert.equal(t.button('edit').title, bulkEdit ? '' : TABLE_LABELS.bulkEditUnavailable);
@@ -109,19 +109,39 @@ await t.all().dispatch();
 assert.deepEqual(t.selected(), []);
 assert.equal(t.host.querySelector('.table-delete-bar').hidden, true);
 assert.equal(t.checks().length, 12, 'Clearing selection retains checkboxes');
+const order = () => t.table.getFilteredRows().map(row => row[0]);
 t.table.toggleSelection(2);
+assert.equal(t.table._table.currentPage, 1);
 t.table.toggleSelection(32);
-await t.host.querySelector('.table-selected-first').dispatch();
-assert.deepEqual(t.table.getFilteredRows().slice(0,2).map(row=>row[0]), [2,32]);
-assert.equal(t.table.getFilteredRows().length, 32, 'Grouping is not a filter');
-assert.deepEqual(t.table.getSort(), {column:'Number', ascending:true});
-document.activeElement = t.checks()[1];
-t.table.toggleSelection(32);
-assert.equal(t.all().focused, true, 'Reordered off-page checkbox returns keyboard focus to the header');
+assert.deepEqual(order().slice(0,4), [32,2,1,3], 'Map additions group newest first');
+const group = t.host.querySelector('.table-selected-first');
+assert.equal(group.getAttribute('aria-pressed'), null, 'Grouping is a command');
+await t.host.querySelector('[data-action="next"]').dispatch();
+const beforeCheck = order();
+const offPage = beforeCheck[22];
+await t.checks()[2].dispatch();
+assert.equal(t.table._table.currentPage, 2);
+assert.deepEqual(order(), beforeCheck, 'Checking a table row leaves it in place');
+assert.deepEqual(t.changes.at(-1), [2,32,offPage], 'Notify the map immediately');
+t.table.setData(digest);
+assert.deepEqual(order(), beforeCheck, 'Refresh retains the snapshot, including newer unchecked positions');
+document.activeElement = t.checks()[0];
+await group.dispatch();
+assert.equal(t.all().focused, true, 'An off-page checkbox returns keyboard focus to the header');
 document.activeElement = null;
+assert.equal(t.table._table.currentPage, 1);
+assert.deepEqual(order().slice(0,3), [offPage,32,2], 'Explicit grouping includes new checkbox choices');
+await group.dispatch();
+assert.deepEqual(order().slice(0,3), [offPage,32,2], 'Regrouping is idempotent');
+t.table.toggleSelection(32);
+assert.deepEqual(order().slice(0,3), [offPage,32,2], 'Deselecting does not shuffle rows');
+t.table.toggleSelection(32);
+assert.deepEqual(order().slice(0,3), [32,offPage,2], 'Reselection gets a fresh position');
+assert.equal(order().length, 32, 'Grouping is not a filter');
+assert.deepEqual(t.table.getSort(), {column:'Number', ascending:true});
 t.table.setSort({column:'Number', ascending:false});
-assert.deepEqual(t.selected(), [2], 'Sorting preserves selection');
-assert.equal(t.table.getFilteredRows()[0][0], 2, 'Grouping survives a column sort');
+assert.deepEqual(t.selected(), [2,offPage,32], 'Sorting preserves selection');
+assert.deepEqual(order().slice(0,3), [32,31,30], 'Explicit column sort cancels grouping');
 t.table.setSearchText('number:>20');
 assert.deepEqual(t.selected(), []);
 assert.equal(t.table.getFilteredRows()[0][0], 32, 'Clearing selection restores normal sort');
@@ -186,7 +206,7 @@ for (const changed of ['none','version','missing','filtered','context','search',
   if (['none','version','missing','filtered'].includes(changed)) {
     assert.equal(restored.table._table.currentPage, 2, 'Restore pagination even when checked versions changed');
   }
-  if (changed === 'none') assert.deepEqual(restored.table.getFilteredRows().slice(0,2).map(row=>row[0]), [2,32]);
+  if (changed === 'none') assert.deepEqual(restored.table.getFilteredRows().slice(0,2).map(row=>row[0]), [32,2]);
   restored.table.destroy();
 }
 
@@ -233,4 +253,22 @@ const empty = fixture({digest:{...digest, rows:[]}});
 assert.equal(empty.all().disabled, true);
 assert.equal(empty.host.querySelector('.table-delete-bar').hidden, true);
 empty.table.destroy();
+
+
+// A map can host the very same controls while its results are collapsed.
+const inspected = [], mapBar = new Element();
+const linked = fixture({canModify:false, selectionHost:mapBar, selectionActions:[{
+  key:'details', label:'Details', enabled:rows=>rows.length === 1,
+  onClick:rows=>{ inspected.push(rows[0][0]); },
+}]});
+linked.table.toggleSelection(9);
+const details = mapBar.querySelector('.table-selection-details');
+assert.equal(details.disabled, false);
+await details.dispatch();
+assert.deepEqual(inspected, [9]);
+assert.deepEqual(linked.selected(), [9]);
+linked.table.toggleSelection(10);
+assert.equal(details.disabled, true);
+linked.table.destroy();
+
 console.log('Table checkbox, row-action, refresh and navigation-state tests passed');

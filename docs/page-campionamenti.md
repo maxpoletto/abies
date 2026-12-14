@@ -517,8 +517,9 @@ rows intact. Persistent checkboxes select measurements for editing or deletion.
 Checkboxes and map tree points share selection; structured surveys highlight
 the corresponding plots. With no checked rows, clicking elsewhere on a tree
 row opens its single edit form. Individual row actions are disabled while any
-tree is checked. **Raggruppa** groups checked rows across pages
-without changing the filter. **Modifica** opens the usual form for one row or
+tree is checked. Checking a row immediately highlights its tree or plot.
+**Raggruppa** and selecting a tree on a free survey map bring checked rows
+to the top, most recent selection first. **Modifica** opens the usual form for one row or
 the recalculation form for several rows. **Elimina** opens a confirmation
 listing every selected measurement. Search and area-filter changes clear
 selection; sorting, pagination and unchanged background refreshes preserve it.

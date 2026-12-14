@@ -40,7 +40,7 @@
         <legend>{{ S.COL_OBSERVATION_CATEGORIES }}</legend>
         <div class="bosco-observation-category-list">
           {% for category in categories %}
-          <label class="bosco-check">
+          <label class="map-check">
             <input type="checkbox" name="category_ids" value="{{ category.id }}"
               {% if category.id in selected_category_ids %}checked{% endif %}>
             <span>{{ category.name }}</span>

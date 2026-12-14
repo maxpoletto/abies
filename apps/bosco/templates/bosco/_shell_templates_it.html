@@ -14,9 +14,12 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
     <p><strong>Evoluzione</strong> confronta un indice satellitare tra due date oppure il
       prelievo tra due anni. <strong>Media per particella</strong> riassume i valori
       dell’indice per ogni particella.</p>
-    <p>Usa <strong>Viabilità</strong> per mostrare o nascondere i diversi tipi di percorsi forestali.</p>
-    <p>Le modalità <strong>Piante ad accrescimento indefinito</strong> e <strong>Osservazioni</strong>
-      mostrano sulla mappa i rilievi effettuati sul campo.</p>
+    <p>Puoi mostrare o nascondere i <strong>Confini particelle</strong> e la
+      <strong>Viabilità</strong> in tutte le modalità. Apri Viabilità per scegliere i tipi di percorso.</p>
+    <p>In <strong>Piante ad accrescimento indefinito</strong> puoi filtrare gli alberi per particella e specie.</p>
+    <p>In <strong>Osservazioni</strong> seleziona un punto sulla mappa o spunta una riga
+      nell’<strong>Elenco</strong>. Con <strong>Dettagli</strong> puoi vedere le foto.
+      <strong>Raggruppa</strong> porta le osservazioni selezionate in cima all’elenco.</p>
     <h3>Indici satellitari</h3>
     <p>Questi indici sono calcolati utilizzando le diverse bande spettrali
     rilevate dal satellite Copernicus Sentinel-2. B02 è la banda blu, B04 la
@@ -41,9 +44,15 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
 
 <template id="tmpl-bosco-page">
   <div class="bosco-page map-workspace">
-    <div class="bosco-map-host map-workspace-host" id="bosco-map-host" data-target="map">
-      <div class="map-help-control">
-        {% include "base/_partials/_map_help_button.html" with title="Guida all’utilizzo" only %}
+    <div class="map-workspace-column">
+      <div class="bosco-map-host map-workspace-host" id="bosco-map-host" data-target="map">
+        <div class="map-help-control">
+          {% include "base/_partials/_map_help_button.html" with title="Guida all’utilizzo" only %}
+        </div>
+      </div>
+      <div class="bosco-observation-panel">
+        <div class="bosco-map-actions" data-target="observation-actions"></div>
+        <section class="bosco-observation-list" aria-label="Elenco osservazioni" hidden></section>
       </div>
     </div>
 
@@ -58,6 +67,27 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
                   disabled>{{ S.BOSCO_OPEN_REGION_SUMMARY }}</button>
         </section>
 
+        <section class="bosco-sidebar-section bosco-layers">
+          <label class="map-group-visibility">
+            Confini particelle
+            <input type="checkbox" role="switch" data-role="boundaries-visible" checked>
+          </label>
+          <div class="map-list-fold" data-role="roads" hidden>
+            <details>
+              <summary id="bosco-road-label">Viabilità</summary>
+              <div class="map-list-controls">
+                {% include "base/_partials/_map_choose_all.html" with label="Tutti" only %}
+              </div>
+              <ul class="map-workspace-list" data-target="road-types" aria-labelledby="bosco-road-label"></ul>
+            </details>
+            <div class="map-list-header">
+              <label class="map-group-visibility">
+                <input type="checkbox" role="switch" data-role="roads-visible" aria-labelledby="bosco-road-label" checked>
+              </label>
+            </div>
+          </div>
+        </section>
+
         <section class="bosco-sidebar-section">
           <h2>Modalità</h2>
           <fieldset class="bosco-mode-group" data-role="mode-group">
@@ -68,17 +98,12 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
           </fieldset>
         </section>
 
-        <section class="bosco-sidebar-section" data-role="roads" hidden>
-          <h2>Viabilità</h2>
-          <div data-target="road-types"></div>
-        </section>
-
         <section class="bosco-sidebar-section" data-mode-panel="1">
           <h2>Caratteristiche</h2>
           <label for="bosco-characteristic-select">Visualizza</label>
           <select id="bosco-characteristic-select" class="page-pulldown" data-role="characteristic-select">
             <optgroup label="Caratteristiche">
-              <option value="0">Solo confini</option>
+              <option value="0">Mappa di base</option>
               <option value="1">Età media (a)</option>
               <option value="2">Governo</option>
               <option value="3">Alt. media (m)</option>
@@ -100,11 +125,11 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
             <select id="bosco-plan-source-select" data-role="plan-source-select" disabled></select>
             <p class="bosco-hint" data-role="plan-source-message" aria-live="polite"></p>
           </div>
-          <label class="bosco-check"><input type="checkbox" data-role="cadastral-toggle"> Aree catastali</label>
-          <label class="bosco-check" data-role="per-ha-row">
+          <label class="map-check"><input type="checkbox" data-role="cadastral-toggle"> Aree catastali</label>
+          <label class="map-check" data-role="per-ha-row">
             <input type="checkbox" data-role="per-ha-toggle"> {{ S.LABEL_VALUES_PER_HA }}
           </label>
-          <label class="bosco-check" data-role="characteristic-parcel-average-row">
+          <label class="map-check" data-role="characteristic-parcel-average-row">
             <input type="checkbox" data-role="characteristic-parcel-average-toggle"> Media per particella
           </label>
           <div class="bosco-legend" data-target="legend"></div>
@@ -128,28 +153,27 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
             <label for="bosco-evolution-date2">A</label>
             <select id="bosco-evolution-date2" data-role="date2"></select>
           </div>
-          <label class="bosco-check" data-role="parcel-average-row"><input type="checkbox" data-role="parcel-average-toggle"> Media per particella</label>
-          <label class="bosco-check" data-role="evolution-per-ha-row"><input type="checkbox" data-role="evolution-per-ha-toggle"> {{ S.LABEL_VALUES_PER_HA }}</label>
-          <label class="bosco-check"><input type="checkbox" data-role="evolution-cadastral-toggle"> Aree catastali</label>
+          <label class="map-check" data-role="parcel-average-row"><input type="checkbox" data-role="parcel-average-toggle"> Media per particella</label>
+          <label class="map-check" data-role="evolution-per-ha-row"><input type="checkbox" data-role="evolution-per-ha-toggle"> {{ S.LABEL_VALUES_PER_HA }}</label>
+          <label class="map-check"><input type="checkbox" data-role="evolution-cadastral-toggle"> Aree catastali</label>
           <div class="bosco-legend" data-target="diff-legend"></div>
         </section>
 
         <section class="bosco-sidebar-section" data-mode-panel="3" hidden>
           <h2>Piante ad accrescimento indefinito</h2>
-          <div class="bosco-list-heading" id="bosco-pai-parcels-label">Particelle</div>
+          <p class="bosco-hint" data-target="pai-summary" aria-live="polite"></p>
+          <div class="map-list-controls">
+            {% include "base/_partials/_map_choose_all.html" with label="Tutte" only %}
+            <strong id="bosco-pai-parcels-label">Particelle</strong>
+          </div>
           <ul class="map-workspace-list" aria-labelledby="bosco-pai-parcels-label"
               data-target="pai-parcels"></ul>
-          <div class="bosco-list-actions">
-            <button type="button" class="btn" data-action="show-all-parcels">Tutte</button>
-            <button type="button" class="btn" data-action="hide-all-parcels">Nessuna</button>
+          <div class="map-list-controls">
+            {% include "base/_partials/_map_choose_all.html" with label="Tutte" only %}
+            <strong id="bosco-pai-species-label">Specie</strong>
           </div>
-          <div class="bosco-list-heading" id="bosco-pai-species-label">Specie</div>
           <ul class="map-workspace-list" aria-labelledby="bosco-pai-species-label"
               data-target="pai-species"></ul>
-          <div class="bosco-list-actions">
-            <button type="button" class="btn" data-action="show-all-species">Tutte</button>
-            <button type="button" class="btn" data-action="hide-all-species">Nessuna</button>
-          </div>
           {% if user.can_modify %}
           <button type="button" class="btn btn-create bosco-add-pai" data-action="add-pai">+ Aggiungi</button>
           {% endif %}
@@ -157,14 +181,19 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
 
         <section class="bosco-sidebar-section" data-mode-panel="4" hidden>
           <h2>Osservazioni</h2>
+          <label for="bosco-observation-status">Stato</label>
+          <select id="bosco-observation-status" data-role="observation-status">
+            <option value="active">Attive</option>
+            <option value="archived">Archiviate</option>
+            <option value="all">Tutte</option>
+          </select>
           <div data-role="observation-controls">
-            <div class="bosco-list-heading" id="bosco-observation-categories-label">Categorie</div>
-            <ul class="map-workspace-list" aria-labelledby="bosco-observation-categories-label"
-              data-target="observation-categories"></ul>
-            <div class="bosco-list-actions">
-              <button type="button" class="btn" data-action="show-all-observation-categories">Tutte</button>
-              <button type="button" class="btn" data-action="hide-all-observation-categories">Nessuna</button>
+            <div class="map-list-controls">
+              {% include "base/_partials/_map_choose_all.html" with label="Tutte" only %}
+              <strong id="bosco-observation-categories-label">Categorie</strong>
             </div>
+            <ul class="map-workspace-list" aria-labelledby="bosco-observation-categories-label"
+                data-target="observation-categories"></ul>
             <div class="bosco-list-heading">Anni</div>
             <div class="bosco-date-row bosco-observation-date-row">
               <label for="bosco-observation-year-from">Da</label>
@@ -174,8 +203,12 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
             </div>
           </div>
           <p class="bosco-hint" data-target="observation-summary"></p>
+          <button type="button" class="btn" data-action="clear-observation-search" hidden>
+            Cancella filtro «<span></span>»
+          </button>
+          <button type="button" class="btn" data-action="observation-list" aria-expanded="false">Elenco</button>
           {% if user.can_modify %}
-          <button type="button" class="btn btn-create bosco-add-observation"
+          <button type="button" class="btn btn-create"
                   data-action="add-observation">+ Aggiungi</button>
           {% endif %}
         </section>
@@ -216,15 +249,13 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
           {% include "base/_partials/_collapsible_header.html" with section="bosco-detail-d" title="Dendrometria" %}
           <div class="collapsible-body" data-section="bosco-detail-d">
             <div class="bosco-detail-toolbar">
-              <label class="bosco-check"><input type="checkbox" data-role="dendrometry-per-ha" checked> {{ S.LABEL_VALUES_PER_HA }}</label>
+              <label class="map-check"><input type="checkbox" data-role="dendrometry-per-ha" checked> {{ S.LABEL_VALUES_PER_HA }}</label>
             </div>
             <div class="bosco-species-row dendrometry-species-row">
-              <span class="bosco-species-label dendrometry-species-label">Specie:</span>
+              <label class="map-check dendrometry-species-label">
+                <input type="checkbox" data-role="all-dendrometry" disabled> Tutte le specie
+              </label>
               <div class="bosco-species-filter dendrometry-species-legend" data-target="dendrometry-species"></div>
-            </div>
-            <div class="bosco-species-actions">
-              <button type="button" class="btn" data-action="show-all-dendrometry-species">Tutte</button>
-              <button type="button" class="btn" data-action="hide-all-dendrometry-species">Nessuna</button>
             </div>
             <div data-target="dendrometry">
               <p class="bosco-detail-note" data-target="dendrometry-status"></p>
@@ -298,8 +329,8 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
               </details>
             </div>
             <div class="bosco-detail-toolbar">
-              <label class="bosco-check"><input type="checkbox" data-role="production-per-ha" checked> {{ S.LABEL_VALUES_PER_HA }}</label>
-              <label class="bosco-check"><input type="checkbox" data-role="production-monthly"> Mesi</label>
+              <label class="map-check"><input type="checkbox" data-role="production-per-ha" checked> {{ S.LABEL_VALUES_PER_HA }}</label>
+              <label class="map-check"><input type="checkbox" data-role="production-monthly"> Mesi</label>
               <a class="btn" data-target="production-link" href="/prelievi">Apri in Prelievi</a>
             </div>
             <div class="bosco-production-chart" data-target="production-chart-host">
@@ -333,7 +364,7 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
     </div>
     <section data-target="profile" hidden>
       <h3>Profilo altimetrico</h3>
-      <label class="bosco-check"><input type="checkbox" data-role="profile-zero-axis" checked> Asse verticale da zero</label>
+      <label class="map-check"><input type="checkbox" data-role="profile-zero-axis" checked> Asse verticale da zero</label>
       <div class="bosco-road-profile"><canvas aria-label="Profilo altimetrico della strada" role="img"></canvas></div>
       <ul class="bosco-road-gradient-legend" aria-label="Pendenza media in valore assoluto">
         <li class="road-grade-0">0–3%</li><li class="road-grade-1">3–6%</li>

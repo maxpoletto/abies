@@ -132,7 +132,7 @@
 
 .cartography-layout { height: calc(100dvh - var(--header-height) - 86px); }
 #cartography-sidebar { padding: 12px 16px; }
-#cartography-sidebar label {
+.cartography-section > label {
   display: block;
   margin-bottom: 5px;
   font-weight: 600;
@@ -155,33 +155,13 @@
   padding: 0;
   min-width: 0;
 }
-.cartography-section summary {
-  cursor: pointer;
-  font-weight: 600;
-  line-height: 2.5rem;
-}
-details.cartography-section { position: relative; }
-details.cartography-section > .cartography-list-header {
-  position: absolute;
-  top: 8px;
-  inset-inline-end: 0;
-}
 .cartography-section h2 { font-size: 1rem; margin-right: auto; }
 .cartography-section [data-role="status"]:empty { display: none; }
 .cartography-section [data-role="status"] { margin-top: 6px; }
 .cartography-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
 .cartography-sidebar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .cartography-drawing-entry-actions { margin-bottom: 6px; }
-.cartography-section > .cartography-sidebar-actions { margin-top: 6px; }
-.cartography-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.cartography-section .map-workspace-list-row + .map-workspace-list-row {
-  box-shadow: inset 0 1px #ddd;
-}
+.cartography-section .map-workspace-list + .cartography-sidebar-actions { margin-top: 6px; }
 .cartography-icon, .cartography-item {
   border: 0;
   background: transparent;
@@ -202,87 +182,15 @@ details.cartography-section > .cartography-list-header {
   padding: 0;
   font-size: 20px;
 }
-.cartography-icon:hover:not(:disabled), .cartography-item:hover:not(:disabled) { background: #e8eee6; }
+.cartography-icon:hover:not(:disabled) { background: #e8eee6; }
 .cartography-icon:disabled, .cartography-item:disabled { cursor: default; opacity: 0.5; }
 .cartography-icon[hidden] { display: none; }
 .cartography-empty { font-size: 0.9rem; color: #555; padding: 4px 0; }
 
-#cartography-sidebar .cartography-group-visibility {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  min-height: 2.5rem;
-  font-size: 0.875rem;
-  font-weight: 400;
-  cursor: pointer;
-}
-.cartography-group-visibility input {
-  appearance: none;
-  position: relative;
-  width: 32px;
-  height: 18px;
-  border: 1px solid #777;
-  border-radius: 9px;
-  background: #777;
-  cursor: inherit;
-}
-.cartography-group-visibility input::before {
-  content: '';
-  position: absolute;
-  inset: 2px auto auto 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: white;
-}
-.cartography-group-visibility input:checked {
-  border-color: var(--color-bosco-green);
-  background: var(--color-bosco-green);
-}
-.cartography-group-visibility input:checked::before { transform: translateX(14px); }
-.cartography-group-visibility input:focus-visible,
-.cartography-choice-control input:focus-visible {
-  outline: 2px solid var(--color-bosco-green);
-  outline-offset: 2px;
-}
-.cartography-list-controls {
-  display: flex;
-  align-items: center;
-  padding-inline: 1px 8px;
-  overflow-y: hidden;
-  scrollbar-gutter: stable;
-  font-size: 0.875rem;
-}
-#cartography-sidebar .cartography-list-choose {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  margin: 0;
-  font: inherit;
-  cursor: pointer;
-}
-#cartography-sidebar .cartography-choice-control {
-  display: grid;
-  place-items: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: var(--map-list-row-height, 2.5rem);
-  margin: 0;
-  cursor: pointer;
-}
-.cartography-choice-control input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--color-bosco-green);
-  cursor: inherit;
-}
-.cartography-choice-control:has(input:disabled),
-.cartography-group-visibility:has(input:disabled) { opacity: 0.5; cursor: default; }
-.cartography-choice-count { color: #555; white-space: nowrap; }
 .cartography-list-menu { position: relative; }
 .cartography-section .cartography-list-menu > summary {
   display: grid;
+  cursor: pointer;
   place-items: center;
   width: 36px;
   height: 2.5rem;
@@ -300,8 +208,6 @@ details.cartography-section > .cartography-list-header {
   background: white;
   white-space: nowrap;
 }
-.cartography-group-visibility[hidden],
-.cartography-list-controls[hidden],
 .cartography-list-menu[hidden] { display: none !important; }
 
 .cartography-map-controls { display: grid; justify-items: start; gap: 10px; }
@@ -448,4 +354,3 @@ details.cartography-section > .cartography-list-header {
 
 .cartography-list-filter { margin-block: 6px; }
 .cartography-list-filter input { min-width: 0; width: 100%; }
-.map-workspace-list-row[hidden] { display: none; }

@@ -1,3 +1,4 @@
+import { mapListRow, setChoiceSummary } from '../../base/js/map-list.js';
 import { roadStyle } from '../../base/js/map-palette.js';
 import { vectorOptions } from '../../base/js/map-common.js';
 
@@ -8,6 +9,8 @@ export class BoscoRoads {
     this.groups = new Map();
     const controls = panel.querySelector('[data-target="road-types"]');
     controls.replaceChildren();
+    this.all = panel.querySelector('[data-action="choose-matching"]');
+    this.all.onchange = () => onToggle([...this.groups.keys()], this.all.checked);
     panel.hidden = !features.length;
     const style = {...roadStyle(), ...vectorOptions(map, 'roads')};
     for (const feature of [...features].sort((a, b) =>
@@ -15,13 +18,8 @@ export class BoscoRoads {
       a.properties.road_type.localeCompare(b.properties.road_type))) {
       const {name, road_type, road_type_id} = feature.properties;
       if (!this.groups.has(road_type_id)) {
-        const label = document.createElement('label');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = true;
-        checkbox.addEventListener('change', () => onToggle(road_type_id, checkbox.checked));
-        label.append(checkbox, ' ' + road_type);
-        controls.append(label);
+        const checkbox = mapListRow(controls, road_type_id, road_type,
+          () => onToggle([road_type_id], checkbox.checked));
         this.groups.set(road_type_id, {layer: L.featureGroup(), checkbox});
       }
       const tip = document.createElement('span');
@@ -36,11 +34,15 @@ export class BoscoRoads {
     }
   }
 
-  apply(hidden) {
+  apply(hidden, hideGroup = false) {
+    let chosen = 0;
     for (const [id, {layer, checkbox}] of this.groups) {
       checkbox.checked = !hidden.includes(id);
-      if (checkbox.checked) layer.addTo(this.map);
+      checkbox.disabled = hideGroup;
+      if (checkbox.checked) chosen++;
+      if (checkbox.checked && !hideGroup) layer.addTo(this.map);
       else layer.remove();
     }
+    setChoiceSummary(this.all, chosen, this.groups.size, hideGroup);
   }
 }

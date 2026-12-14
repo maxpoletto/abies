@@ -54,6 +54,15 @@ assertEqual(formatCenter([38.1234567, 16.2]), '38.123457,16.200000',
             'formatCenter: six decimals');
 
 let state = readBoscoParams({}, [7, 8]);
+assertEqual(state.hideBoundaries, false, 'Boundaries start visible');
+assertEqual(state.hideRoads, false, 'Roads start visible');
+const overlays = readBoscoParams({ nb:'1', nr:'1', ns:'7,8', m:'4', oa:'archived', ol:'1', of:'vento' });
+assertEqual(overlays.hideBoundaries && overlays.hideRoads, true, 'Overlay switches round trip');
+assertEqual(overlays.hiddenRoadTypes, [7,8], 'Hiding roads preserves individual choices');
+assertEqual(overlays.observationStatus, 'archived', 'Observation status');
+assertEqual(overlays.observationList, true, 'Observation list');
+assertEqual(overlays.observationSearch, 'vento', 'Observation text');
+assertEqual(readBoscoParams({oa:'wrong'}).observationStatus, 'active', 'Invalid status falls back to active');
 assertEqual(state.regionId, 7, 'readBoscoParams: region fallback');
 assertEqual(state.planId, null, 'readBoscoParams: shared default without a view choice');
 assertEqual(readBoscoParams({ hp: '27' }, [7]).planId, 27, 'readBoscoParams: explicit plan view');

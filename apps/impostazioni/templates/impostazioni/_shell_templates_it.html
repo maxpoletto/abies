@@ -270,7 +270,7 @@ S (string constants) provided by the shell's render context.
             <p role="status" data-role="status"></p>
           </section>
           <section class="cartography-section">
-            <div class="cartography-list-header" data-kind="parcel">
+            <div class="map-list-header" data-kind="parcel">
               <h2 id="cartography-parcels-label">Particelle</h2>
               {% include "impostazioni/_cartography_visibility.html" with kind="parcel" labelledby="cartography-parcels-label" %}
             </div>
@@ -284,7 +284,7 @@ S (string constants) provided by the shell's render context.
             </div>
           </section>
           <section class="cartography-section">
-            <div class="cartography-list-header" data-kind="road">
+            <div class="map-list-header" data-kind="road">
               <h2 id="cartography-roads-label">Strade</h2>
               {% include "impostazioni/_cartography_visibility.html" with kind="road" labelledby="cartography-roads-label" %}
             </div>
@@ -297,34 +297,38 @@ S (string constants) provided by the shell's render context.
               <button class="btn" data-action="points" disabled>Punti</button>
             </div>
           </section>
-          <details class="cartography-section" open>
-            <summary id="cartography-drawings-label">Disegni</summary>
-            <div class="cartography-list-header" data-kind="drawing">
-              {% include "impostazioni/_cartography_visibility.html" with kind="drawing" labelledby="cartography-drawings-label" %}
-              <details class="cartography-list-menu" hidden>
-                <summary aria-label="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}" title="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
-                  </svg>
-                </summary>
-                <div class="cartography-list-menu-actions">
-                  <button type="button" class="btn btn-delete" data-action="clear" disabled>{{ S.CARTOGRAPHY_CLEAR_ALL }}</button>
+          <section class="cartography-section">
+            <div class="map-list-fold">
+              <details open>
+                <summary id="cartography-drawings-label">Disegni</summary>
+                <div class="cartography-sidebar-actions cartography-drawing-entry-actions">
+                  <button class="btn btn-create" data-action="new-drawing" disabled>Nuovo</button>
+                  <button class="btn" data-action="open-import" disabled>{{ S.IMPORT_LABEL }}…</button>
+                </div>
+                {% include "impostazioni/_cartography_filter.html" with kind="drawing" %}
+                <p class="cartography-empty" data-empty="drawing">Nessun disegno</p>
+                <ul class="map-workspace-list" id="cartography-drawings"
+                    aria-labelledby="cartography-drawings-label" hidden></ul>
+                <div class="cartography-sidebar-actions">
+                  <button class="btn" data-action="edit" disabled>{{ S.ACTION_EDIT }}</button>
+                  <button class="btn btn-save" data-action="promote" disabled>Promuovi</button>
                 </div>
               </details>
+              <div class="map-list-header" data-kind="drawing">
+                {% include "impostazioni/_cartography_visibility.html" with kind="drawing" labelledby="cartography-drawings-label" %}
+                <details class="cartography-list-menu" hidden>
+                  <summary aria-label="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}" title="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+                    </svg>
+                  </summary>
+                  <div class="cartography-list-menu-actions">
+                    <button type="button" class="btn btn-delete" data-action="clear" disabled>{{ S.CARTOGRAPHY_CLEAR_ALL }}</button>
+                  </div>
+                </details>
+              </div>
             </div>
-            <div class="cartography-sidebar-actions cartography-drawing-entry-actions">
-              <button class="btn btn-create" data-action="new-drawing" disabled>Nuovo</button>
-              <button class="btn" data-action="open-import" disabled>{{ S.IMPORT_LABEL }}…</button>
-            </div>
-            {% include "impostazioni/_cartography_filter.html" with kind="drawing" %}
-            <p class="cartography-empty" data-empty="drawing">Nessun disegno</p>
-            <ul class="map-workspace-list" id="cartography-drawings"
-                aria-labelledby="cartography-drawings-label" hidden></ul>
-            <div class="cartography-sidebar-actions">
-              <button class="btn" data-action="edit" disabled>{{ S.ACTION_EDIT }}</button>
-              <button class="btn btn-save" data-action="promote" disabled>Promuovi</button>
-            </div>
-          </details>
+          </section>
           <div class="cartography-terrain">
             <div class="cartography-sidebar-actions">
               <button type="button" class="btn" data-action="terrain-data">{{ S.TERRAIN_DATA }}</button>
@@ -519,7 +523,7 @@ S (string constants) provided by the shell's render context.
 
 <template id="tmpl-cartography-row">
   <li class="map-workspace-list-row">
-    <label class="cartography-choice-control"><input type="checkbox" data-action="toggle-item" checked></label>
+    <label class="map-choice-control"><input type="checkbox" data-action="toggle-item" checked></label>
     <button class="map-workspace-list-choice cartography-item" data-action="select-item" aria-pressed="false">
       <span class="map-workspace-list-label"></span>
     </button>

@@ -1,9 +1,16 @@
-/** Shared confirmation for TableWrapper's explicit, versioned selections. */
-import { deleteRowsWithVersions } from './forms.js';
+import { submitVersionedRows } from './forms.js';
 import { cloneTemplate } from './templates.js';
 import { show, dismiss, onDismiss } from './modals.js';
 import { ROW_ID, VERSION } from './constants.js';
 import * as S from './strings.js';
+
+export function versionedRows(rows, columns) {
+  const idColumn = columns.indexOf(ROW_ID);
+  const versionColumn = columns.indexOf(VERSION);
+  return rows.map(row => ({
+    [ROW_ID]: row[idColumn], [VERSION]: row[versionColumn] ?? 0,
+  }));
+}
 
 export function confirmDeleteSelection({
   dataId, rows, columns, url, body = {}, descriptionColumns = [],
@@ -11,11 +18,7 @@ export function confirmDeleteSelection({
 }) {
   if (!rows.length) return Promise.resolve(false);
   // Capture both identities and versions before opening the confirmation.
-  const idColumn = columns.indexOf(ROW_ID);
-  const versionColumn = columns.indexOf(VERSION);
-  const selection = rows.map(row => ({
-    [ROW_ID]: row[idColumn], [VERSION]: row[versionColumn] ?? 0,
-  }));
+  const selection = versionedRows(rows, columns);
   const fragment = cloneTemplate('tmpl-delete-selected-modal');
   fragment.querySelector('[data-field="message"]').textContent =
     S.DELETE_SELECTED_CONFIRM(rows.length);
@@ -27,7 +30,7 @@ export function confirmDeleteSelection({
       if (value == null || value === '') return null;
       return `${key}: ${value}`;
     }).filter(Boolean).join(' · ');
-    item.textContent = S.DELETE_SELECTED_ROW(row[idColumn], description);
+    item.textContent = S.DELETE_SELECTED_ROW(row[columns.indexOf(ROW_ID)], description);
     list.appendChild(item);
   }
   const confirm = fragment.querySelector('[data-action="confirm"]');
@@ -43,7 +46,7 @@ export function confirmDeleteSelection({
     });
     onDismiss(() => { if (!confirmed) resolve(false); });
     show(fragment);
-  }).then(confirmed => confirmed && deleteRowsWithVersions(dataId, selection, url, {
+  }).then(confirmed => confirmed && submitVersionedRows(dataId, selection, url, {
     body, onSuccess, onConflict,
   }));
 }

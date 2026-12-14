@@ -34,10 +34,12 @@ import {
 } from '../../base/js/format.js';
 import { cloneTemplate } from '../../base/js/templates.js';
 import { findContainingParcel, sortFeaturesByArea, parcelIdentity } from '../../base/js/geo.js';
+import { mapListRow, setChoiceSummary } from '../../base/js/map-list.js';
 import { BoscoRoads } from './bosco-roads.js';
 import { showRoadDetail } from './bosco-road-detail.js';
 import { FIT_PADDING, ParcelMap, parcelTooltipContent } from '../../base/js/parcel-map.js';
 import { mapColor, observationMarkerStyle, parcelBoundaryStyle, parcelStyle, preservedTreeStyle } from '../../base/js/map-palette.js';
+import { observationTable } from './bosco-observation-table.js';
 import { createPage, navigateWithParams } from '../../base/js/page-sync.js';
 import {
   deleteRowWithVersion, fetchModalForm, formSubmitControls, interceptSubmit,
@@ -283,6 +285,10 @@ let rasterTooltipContext = null;
 let rawRasterCache = new Map();
 let paiMarkerLayer = null;
 let observationMarkerLayer = null;
+let observationList = null;
+let observationScope = null;
+let localObservations = null;
+const observationPoints = new Map();
 let parcelsGeo = null;
 let map = null;
 let mapRegionId = null;
@@ -455,6 +461,8 @@ function destroyPage() {
   detailLocator = null;
   planSource?.destroy();
   planSource = null;
+  closeObservationTable();
+  localObservations = null;
   destroyMap();
   const el = document.getElementById('content');
   el.classList.remove('bosco-content');
@@ -567,6 +575,7 @@ function onPreservedUpdate(data) {
 }
 
 function onObservationsUpdate(data) {
+  localObservations = null;
   observationsData = data;
   renderObservationsMode();
 }
@@ -704,12 +713,27 @@ function wireControls() {
     navigateWithParams(PAGE_PATH, params, true);
   });
 
+  root.querySelector('[data-role="observation-status"]').addEventListener('change', event => {
+    const params = new URLSearchParams(location.search);
+    if (event.target.value === 'active') params.delete('oa');
+    else params.set('oa', event.target.value);
+    navigateWithParams(PAGE_PATH, params);
+  });
+  root.querySelector('[data-action="observation-list"]').addEventListener('click', toggleObservationList);
+  root.querySelector('[data-action="clear-observation-search"]').addEventListener('click', () => {
+    const params = new URLSearchParams(location.search);
+    params.delete('of');
+    navigateWithParams(PAGE_PATH, params);
+  });
   observationYearFromInput?.addEventListener('change', () => updateObservationYearParam());
   observationYearToInput?.addEventListener('change', () => updateObservationYearParam());
-  root?.querySelector('[data-action="show-all-observation-categories"]')
-    ?.addEventListener('click', () => setObservationCategoryFilter(null));
-  root?.querySelector('[data-action="hide-all-observation-categories"]')
-    ?.addEventListener('click', () => setObservationCategoryFilter([]));
+  for (const [name, key] of [['boundaries', 'nb'], ['roads', 'nr']]) {
+    root.querySelector(`[data-role="${name}-visible"]`).addEventListener('change', event => {
+      const params = new URLSearchParams(location.search);
+      setFlagParam(params, key, !event.target.checked);
+      navigateWithParams(PAGE_PATH, params);
+    });
+  }
   root?.querySelector('[data-action="add-observation"]')
     ?.addEventListener('click', () => showObservationForm());
 }
@@ -754,18 +778,9 @@ function wireDetailControls() {
   dendrometryPerHa?.addEventListener('change', renderDendrometry);
   productionPerHa?.addEventListener('change', renderProduction);
   productionMonthly?.addEventListener('change', renderProduction);
-  root?.querySelector('[data-action="show-all-parcels"]')
-    ?.addEventListener('click', () => setPaiFilter('pp', null, paiParcelsHost));
-  root?.querySelector('[data-action="hide-all-parcels"]')
-    ?.addEventListener('click', () => setPaiFilter('pp', [], paiParcelsHost));
-  root?.querySelector('[data-action="show-all-species"]')
-    ?.addEventListener('click', () => setPaiFilter('ps', null, paiSpeciesHost));
-  root?.querySelector('[data-action="hide-all-species"]')
-    ?.addEventListener('click', () => setPaiFilter('ps', [], paiSpeciesHost));
-  root?.querySelector('[data-action="show-all-dendrometry-species"]')
-    ?.addEventListener('click', () => setDendrometrySpeciesFilter(null));
-  root?.querySelector('[data-action="hide-all-dendrometry-species"]')
-    ?.addEventListener('click', () => setDendrometrySpeciesFilter([]));
+  root.querySelector('[data-role="all-dendrometry"]').addEventListener('change', event => {
+    setDendrometrySpeciesFilter(event.target.checked ? null : []);
+  });
   root?.querySelector('[data-action="add-pai"]')
     ?.addEventListener('click', () => showPaiForm());
 }
@@ -794,14 +809,16 @@ function applyParams(params) {
     updateSidebarTitle(state);
     refreshCharacteristicLayer();
   }
-  roadOverlay?.apply(state.hiddenRoadTypes);
+  root.querySelector('[data-role="boundaries-visible"]').checked = !state.hideBoundaries;
+  root.querySelector('[data-role="roads-visible"]').checked = !state.hideRoads;
+  roadOverlay?.apply(state.hiddenRoadTypes, state.hideRoads);
   if (state.mode === MODE_EVOLUTION) renderEvolutionMode();
   else clearEvolutionLegend();
   syncDetailOverlay(state);
   if (state.mode === MODE_PAI) renderPaiMode();
   else clearPaiMarkers();
   if (state.mode === MODE_OBSERVATIONS) renderObservationsMode();
-  else clearObservationMarkers();
+  else closeObservationTable();
 
   canonicalizeURL(state);
 }
@@ -945,10 +962,12 @@ function renderMap(state) {
     onViewChange: onMapViewChange,
     onMapClick: onMapClick,
   });
-  roadOverlay = new BoscoRoads(map.leaflet, roads, root.querySelector('[data-role="roads"]'), (id, visible) => {
+  roadOverlay = new BoscoRoads(map.leaflet, roads, root.querySelector('[data-role="roads"]'), (ids, visible) => {
     const hidden = new Set(currentState.hiddenRoadTypes);
-    if (visible) hidden.delete(id);
-    else hidden.add(id);
+    for (const id of ids) {
+      if (visible) hidden.delete(id);
+      else hidden.add(id);
+    }
     const params = new URLSearchParams(location.search);
     if (hidden.size) params.set('ns', [...hidden].join(','));
     else params.delete('ns');
@@ -1659,7 +1678,9 @@ function canonicalizeEvolutionDates(state, date1, date2) {
 
 function resetParcelStyles(style) {
   if (!map?.parcelLayer) return;
-  const next = style || parcelStyle(map.wrapper.getBasemap());
+  const next = currentState.hideBoundaries
+    ? { ...parcelBoundaryStyle(map.wrapper.getBasemap()), stroke: false }
+    : { ...(style || parcelStyle(map.wrapper.getBasemap())), stroke: true };
   map.parcelLayer.eachLayer(layer => {
     layer.setStyle(next);
     if (!layer.feature) return;
@@ -1669,7 +1690,7 @@ function resetParcelStyles(style) {
 }
 
 function applyEntryStyle(entry, style, value, displayFn = null) {
-  const next = {...style, abiesParcelBoundary: false};
+  const next = {...style, stroke: !currentState.hideBoundaries, abiesParcelBoundary: false};
   for (const layer of entry.layers) {
     layer.setStyle(next);
     setLayerTooltip(layer, buildTooltip(entry, value, displayFn));
@@ -2154,6 +2175,8 @@ function renderDendrometrySpecies(scope) {
   const species = dendrometrySpecies(
     dendrometryData, { region: scope.region, parcelId: scope.parcelId }, { allSpeciesNames: speciesNames },
   );
+  const all = root.querySelector('[data-role="all-dendrometry"]');
+  setChoiceSummary(all, 0, 0);
   dendrometrySpeciesHost.replaceChildren();
   if (!species.length) {
     dendrometrySpeciesHost.textContent = S.BOSCO_NO_DENDROMETRY;
@@ -2163,7 +2186,7 @@ function renderDendrometrySpecies(scope) {
   const selected = new Set(selectedIds || []);
   for (const [idx, item] of species.entries()) {
     const label = document.createElement('label');
-    label.className = 'bosco-check dendrometry-species-item';
+    label.className = 'map-check dendrometry-species-item';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = String(item.id);
@@ -2177,6 +2200,7 @@ function renderDendrometrySpecies(scope) {
     label.append(input, dot, text);
     dendrometrySpeciesHost.appendChild(label);
   }
+  setChoiceSummary(all, dendrometrySpeciesHost.querySelectorAll('input:checked').length, species.length);
 }
 
 function updateDendrometrySpeciesFilter(allSpecies) {
@@ -2321,7 +2345,7 @@ function destroyProductionChart() {
 
 
 function renderPaiMode() {
-  if (!map || currentState?.mode !== MODE_PAI) return;
+  if (!root || currentState?.mode !== MODE_PAI || !currentState.regionId) return;
   if (!preservedData) {
     showMapFilterMessage(paiParcelsHost, S.LOADING);
     showMapFilterMessage(paiSpeciesHost, S.LOADING);
@@ -2338,13 +2362,15 @@ function renderPaiMode() {
   const parcelItems = paiParcelItems(mapEntries, allTrees);
   const speciesItems = paiSpeciesItems(allTrees);
   const colors = speciesColorMap(speciesItems, speciesNames);
-  renderPaiCheckboxes(paiParcelsHost, parcelItems, currentState.paiParcelIds, 'pp');
-  renderPaiCheckboxes(paiSpeciesHost, speciesItems, currentState.paiSpeciesIds, 'ps', colors);
+  renderMapFilterChoices(paiParcelsHost, parcelItems, currentState.paiParcelIds, 'pp', S.BOSCO_NO_PAI_TREES);
+  renderMapFilterChoices(paiSpeciesHost, speciesItems, currentState.paiSpeciesIds, 'ps', S.BOSCO_NO_PAI_TREES, colors);
 
   const trees = filterPaiTrees(allTrees, {
     parcelIds: currentState.paiParcelIds,
     speciesIds: currentState.paiSpeciesIds,
   });
+  root.querySelector('[data-target="pai-summary"]').textContent =
+    S.BOSCO_PAI_SHOWN(fmtInt(trees.length), fmtInt(allTrees.length));
   renderPaiMarkers(trees, colors);
 }
 
@@ -2428,6 +2454,7 @@ async function deletePai(rowId) {
 
 function showMapFilterMessage(host, message) {
   if (!host) return;
+  setChoiceSummary(host.previousElementSibling.querySelector('input'), 0, 0);
   const row = document.createElement('li');
   row.className = 'map-workspace-list-row';
   const text = document.createElement('span');
@@ -2437,54 +2464,38 @@ function showMapFilterMessage(host, message) {
   host.replaceChildren(row);
 }
 
-function renderMapFilterChoices(host, items, selectedIds, onChange, emptyMessage, colors = null) {
-  if (!host) return;
+function renderMapFilterChoices(host, items, selectedIds, key, emptyMessage, colors = null) {
   if (!items.length) {
     showMapFilterMessage(host, emptyMessage);
     return;
   }
+  const ids = items.map(item => item.id);
+  function change(selected) {
+    const params = new URLSearchParams(location.search);
+    writeOptionalIdList(params, key, selected, ids);
+    navigateWithParams(PAGE_PATH, params, true);
+  }
   const selected = selectedIds == null ? null : new Set(selectedIds);
-  host.replaceChildren(...items.map(item => {
-    const row = document.createElement('li');
-    row.className = 'map-workspace-list-row';
-    const label = document.createElement('label');
-    label.className = 'map-workspace-list-choice';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.value = String(item.id);
-    input.checked = selected == null || selected.has(item.id);
-    input.addEventListener('change', onChange);
-    label.appendChild(input);
-    if (colors) {
-      const dot = document.createElement('span');
+  const all = host.previousElementSibling.querySelector('input');
+  all.onchange = () => change(all.checked ? null : []);
+  const update = () => change([...host.querySelectorAll('input:checked')].map(input => Number(input.value)));
+  const scrollTop = host.scrollTop;
+  const focused = host.contains(document.activeElement) ? document.activeElement.value : null;
+  host.replaceChildren();
+  let chosen = 0;
+  for (const item of items) {
+    const dot = colors ? document.createElement('span') : null;
+    if (dot) {
       dot.className = 'bosco-legend-dot';
       dot.style.backgroundColor = colors.get(item.id) || mapColor('no-data');
-      label.appendChild(dot);
     }
-    const text = document.createElement('span');
-    text.className = 'map-workspace-list-label';
-    text.textContent = label.title = `${item.name} (${fmtInt(item.count)})`;
-    label.appendChild(text);
-    row.appendChild(label);
-    return row;
-  }));
-}
-
-function renderPaiCheckboxes(host, items, selectedIds, paramName, colors = null) {
-  renderMapFilterChoices(host, items, selectedIds, () => updatePaiFilter(paramName, host, items),
-    S.BOSCO_NO_PAI_TREES, colors);
-}
-
-function updatePaiFilter(paramName, host, items) {
-  const checked = [...host.querySelectorAll('input:checked')].map(input => Number(input.value));
-  setPaiFilter(paramName, checked, host, items.map(item => item.id));
-}
-
-function setPaiFilter(paramName, selected, host, allIds = null) {
-  const params = new URLSearchParams(location.search);
-  const ids = allIds || [...(host?.querySelectorAll('input') || [])].map(input => Number(input.value));
-  writeOptionalIdList(params, paramName, selected, ids);
-  navigateWithParams(PAGE_PATH, params, true);
+    const input = mapListRow(host, item.id, `${item.name} (${fmtInt(item.count)})`, update, dot);
+    input.checked = selected == null || selected.has(item.id);
+    if (input.checked) chosen++;
+    if (input.value === focused) input.focus({ preventScroll: true });
+  }
+  host.scrollTop = scrollTop;
+  setChoiceSummary(all, chosen, items.length);
 }
 
 function renderPaiMarkers(trees, colors) {
@@ -2624,13 +2635,13 @@ function wireObservationForm(form) {
         return;
       }
       if (status === 200) {
-        applyObservationResponse(data);
+        cache.applyResponseChanges(data);
         dismissModal();
         return;
       }
       if (data?.[STATUS] === STATUS_CONFLICT) {
         showFormError(form, data[MESSAGE] || S.ERROR_CONFLICT);
-        applyObservationResponse(data);
+        cache.applyResponseChanges(data);
         return;
       }
       const html = data?.[HTML];
@@ -2734,12 +2745,6 @@ function observationPhotoClientId() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function applyObservationResponse(data) {
-  cache.applyResponseChanges(data);
-  observationsData = cache.get(OBSERVATIONS_ID);
-  renderObservationsMode();
-}
-
 function confirmDeleteObservation(rowId) {
   showConfirmModal(S.DELETE_CONFIRM, () => deleteObservation(rowId));
 }
@@ -2748,16 +2753,51 @@ async function deleteObservation(rowId) {
   const deleted = await deleteRowWithVersion(
     OBSERVATIONS_ID, rowId, OBSERVATION_DELETE_URL, {
       confirmMessage: null,
-      onSuccess: applyObservationResponse,
-      onConflict: applyObservationResponse,
     },
   );
   if (deleted) dismissModal();
 }
 
 
+function toggleObservationList() {
+  // On phones the sidebar would otherwise cover the selected points on return.
+  const sidebar = root.querySelector('#bosco-sidebar');
+  if (currentState.observationList && !sidebar.classList.contains('hidden')
+      && getComputedStyle(sidebar).position === 'absolute') {
+    mapHost.querySelector('.mc-menu')?.click();
+  }
+  const params = new URLSearchParams(location.search);
+  setFlagParam(params, 'ol', !currentState.observationList);
+  navigateWithParams(PAGE_PATH, params);
+}
+
+function closeObservationTable() {
+  observationList?.destroy();
+  observationList = observationScope = null;
+  root.querySelector('.bosco-observation-list').hidden = true;
+  clearObservationMarkers();
+}
+
 function renderObservationsMode() {
-  if (!map || currentState?.mode !== MODE_OBSERVATIONS) return;
+  if (!root || currentState?.mode !== MODE_OBSERVATIONS) return;
+  const state = currentState;
+  const scope = JSON.stringify([
+    state.regionId, state.observationStatus, state.observationCategoryIds,
+    state.observationYearFrom, state.observationYearTo,
+  ]);
+  if (scope !== observationScope) closeObservationTable();
+  root.querySelector('[data-role="observation-status"]').value = state.observationStatus;
+  const toggle = root.querySelector('[data-action="observation-list"]');
+  toggle.setAttribute('aria-expanded', String(state.observationList));
+  const clear = root.querySelector('[data-action="clear-observation-search"]');
+  clear.hidden = !state.observationSearch || state.observationList;
+  clear.querySelector('span').textContent = state.observationSearch;
+  toggle.disabled = !state.regionId || !observationsData;
+  if (!state.regionId) {
+    observationControls.hidden = true;
+    setObservationSummary(0, 0);
+    return;
+  }
   if (!observationsData) {
     showMapFilterMessage(observationCategoriesHost, S.LOADING);
     if (observationSummary) observationSummary.textContent = S.BOSCO_LOADING_OBSERVATIONS;
@@ -2769,68 +2809,60 @@ function renderObservationsMode() {
     return;
   }
 
-  const region = regionById.get(currentState.regionId)?.name || '';
-  const allObservations = regionObservations(currentState.regionId, region);
-  if (!allObservations.length) {
-    if (observationControls) observationControls.hidden = true;
-    if (observationCategoriesHost) observationCategoriesHost.replaceChildren();
-    renderObservationYearSelect(observationYearFromInput, [], null);
-    renderObservationYearSelect(observationYearToInput, [], null);
-    clearObservationMarkers();
-    setObservationSummary(0, 0);
-    return;
+  const region = regionById.get(state.regionId)?.name || '';
+  const allObservations = regionObservations(state.regionId, region);
+  if (!observationList) {
+    observationScope = scope;
+    observationList = observationTable(root, state, {
+      details: showObservationDetail, edit: canModify() ? showObservationForm : null,
+      deleteUrl: OBSERVATION_DELETE_URL, highlight: highlightObservations,
+      close: toggleObservationList, navigate: params => navigateWithParams(PAGE_PATH, params),
+    });
   }
-  if (observationControls) observationControls.hidden = false;
+  root.querySelector('.bosco-observation-list').hidden = !state.observationList;
+  const shown = observationList.update(allObservations, filterObservationRows, !observationMarkerLayer);
+  if (shown) {
+    renderObservationMarkers(shown);
+    setObservationSummary(shown.length, allObservations.length);
+  }
+}
+
+function filterObservationRows(allObservations) {
+  observationControls.hidden = !allObservations.length;
   const years = observationYears(allObservations);
   const yearRange = normalizeObservationYearRange(
     currentState.observationYearFrom, currentState.observationYearTo, years,
   );
   const yearScopedObservations = filterObservations(allObservations, {
+    status: currentState.observationStatus,
     yearFrom: yearRange.from,
     yearTo: yearRange.to,
   });
   const categoryItems = observationCategoryItems(
     yearScopedObservations, buildObservationCategories(observationsData),
   );
-  renderObservationCategoryCheckboxes(categoryItems, currentState.observationCategoryIds);
+  renderMapFilterChoices(observationCategoriesHost, categoryItems, currentState.observationCategoryIds,
+    'oc', S.BOSCO_NO_OBSERVATION_CATEGORIES);
   renderObservationYearSelect(observationYearFromInput, years, yearRange.from);
   renderObservationYearSelect(observationYearToInput, years, yearRange.to);
 
-  const observations = filterObservations(yearScopedObservations, {
+  return filterObservations(yearScopedObservations, {
     categoryIds: currentState.observationCategoryIds,
   });
-  renderObservationMarkers(observations);
-  setObservationSummary(observations.length, allObservations.length);
 }
 
+// Parcel containment is expensive. Reuse it across view and filter changes.
 function regionObservations(regionId, region) {
-  const features = parcelsGeo?.features || [];
-  return filterObservations(
-    attributeObservationParcels(buildObservations(observationsData), features),
-    { regionId, region },
-  );
-}
-
-function renderObservationCategoryCheckboxes(items, selectedIds) {
-  renderMapFilterChoices(observationCategoriesHost, items, selectedIds,
-    () => updateObservationCategoryFilter(items), S.BOSCO_NO_OBSERVATION_CATEGORIES);
-}
-
-function updateObservationCategoryFilter(allCategories) {
-  const checked = [...observationCategoriesHost.querySelectorAll('input:checked')]
-    .map(input => Number(input.value));
-  setObservationCategoryFilter(
-    checked.length === allCategories.length ? null : checked,
-    allCategories.map(item => item.id),
-  );
-}
-
-function setObservationCategoryFilter(selected, allIds = null) {
-  const params = new URLSearchParams(location.search);
-  const ids = allIds || [...(observationCategoriesHost?.querySelectorAll('input') || [])]
-    .map(input => Number(input.value));
-  writeOptionalIdList(params, 'oc', selected, ids);
-  navigateWithParams(PAGE_PATH, params, true);
+  if (localObservations?.regionId !== regionId || localObservations?.region !== region ||
+      localObservations?.geometry !== parcelsGeo || localObservations?.data !== observationsData) {
+    const observations = buildObservations(observationsData)
+      .filter(o => o.regionId == null || o.regionId === regionId);
+    const rows = filterObservations(
+      attributeObservationParcels(observations, parcelsGeo?.features || []), { regionId, region },
+    );
+    localObservations = { regionId, region, geometry: parcelsGeo, data: observationsData, rows };
+  }
+  return localObservations.rows;
 }
 
 function updateObservationYearParam() {
@@ -2887,6 +2919,23 @@ function renderObservationMarkers(observations) {
       renderObservationGroupMarker(group);
     }
   }
+  highlightObservations(observationList.selected());
+}
+
+function highlightObservations(rows) {
+  map?.setPointSelection(rows.map(row => observationPoints.get(row[0])).filter(Boolean));
+}
+
+function wireObservationMarker(marker, observations, radius) {
+  for (const o of observations) {
+    observationPoints.set(o.id, { latlng: [o.lat, o.lon], radius });
+  }
+  marker.on('click', event => {
+    if (map.capturesClicks()) map.leaflet.fire('click', event);
+    else if (observations.length === 1) observationList.toggle(observations[0].id);
+    else showObservationChooser(observations);
+  });
+  marker.addTo(observationMarkerLayer);
 }
 
 function renderSingleObservationMarker(observation) {
@@ -2897,8 +2946,7 @@ function renderSingleObservationMarker(observation) {
   marker.bindTooltip(observationTooltip(observation), {
     direction: 'top', offset: [0, -5],
   });
-  marker.on('click', () => showObservationDetail(observation.id));
-  marker.addTo(observationMarkerLayer);
+  wireObservationMarker(marker, [observation], marker.options.radius);
 }
 
 function renderObservationGroupMarker(group) {
@@ -2908,11 +2956,12 @@ function renderObservationGroupMarker(group) {
   marker.bindTooltip(observationGroupTooltip(group), {
     direction: 'top', offset: [0, -5],
   });
-  marker.on('click', () => showObservationChooser(group.observations));
-  marker.addTo(observationMarkerLayer);
+  wireObservationMarker(marker, group.observations, marker.options.icon.options.iconSize[0] / 2);
 }
 
 function clearObservationMarkers() {
+  observationPoints.clear();
+  map?.setPointSelection([]);
   if (observationMarkerLayer) {
     map?.unregisterSemanticMarkerLayer(observationMarkerLayer);
     observationMarkerLayer.remove();
@@ -2926,8 +2975,11 @@ function observationTooltip(observation) {
   title.className = 'parcel-tooltip-title';
   title.textContent = observation.text || S.BOSCO_OBSERVATION_DETAIL_TITLE;
   const meta = document.createElement('div');
+  meta.className = 'observation-meta';
   meta.textContent = [
-    observation.date,
+    observation.date, observation.operator,
+    observation.parcel ? S.COL_PARCEL + ' ' + observation.parcel : '',
+    observation.archived ? S.BOSCO_ARCHIVED : '',
     observationCategoryText(observation.categoryNames),
     observation.photoCount ? `${S.COL_PHOTO_COUNT}: ${fmtInt(observation.photoCount)}` : '',
   ].filter(Boolean).join(' · ');
@@ -2977,8 +3029,16 @@ function showObservationChooser(observations) {
   frag.appendChild(title);
   const list = document.createElement('div');
   list.className = 'bosco-observation-chooser';
+  const selected = new Set(observationList.selected().map(row => row[0]));
   for (const observation of observations) {
-    list.appendChild(observationChoiceElement(observation));
+    const label = document.createElement('label');
+    label.className = 'bosco-observation-choice map-check';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = selected.has(observation.id);
+    input.addEventListener('change', () => observationList.toggle(observation.id));
+    label.append(input, observationTooltip(observation));
+    list.appendChild(label);
   }
   frag.appendChild(list);
   const actions = document.createElement('div');
@@ -2991,23 +3051,6 @@ function showObservationChooser(observations) {
   actions.appendChild(close);
   frag.appendChild(actions);
   showModal(frag);
-}
-
-function observationChoiceElement(observation) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'bosco-observation-choice';
-  button.addEventListener('click', () => showObservationDetail(observation.id));
-  const title = document.createElement('strong');
-  title.textContent = observation.text || S.BOSCO_OBSERVATION_DETAIL_TITLE;
-  const meta = document.createElement('span');
-  meta.textContent = [
-    observation.date,
-    observationCategoryText(observation.categoryNames),
-    observation.photoCount ? `${S.COL_PHOTO_COUNT}: ${fmtInt(observation.photoCount)}` : '',
-  ].filter(Boolean).join(' · ');
-  button.append(title, meta);
-  return button;
 }
 
 async function showObservationDetail(rowId) {
@@ -3322,6 +3365,8 @@ function onMapClick(latlng, feature) {
 function canonicalizeURL(state) {
   const params = new URLSearchParams(location.search);
   let changed = false;
+  changed = canonicalizeFlag(params, 'nb', state.hideBoundaries) || changed;
+  changed = canonicalizeFlag(params, 'nr', state.hideRoads) || changed;
   if (state.regionId != null && params.get('c') !== String(state.regionId)) {
     params.set('c', String(state.regionId));
     changed = true;
@@ -3397,11 +3442,10 @@ function canonicalizePaiParams(params, state) {
 
 function canonicalizeObservationParams(params, state) {
   if (state.mode !== MODE_OBSERVATIONS) {
-    if (!params.has('oc') && !params.has('oy1') && !params.has('oy2')) return false;
-    params.delete('oc');
-    params.delete('oy1');
-    params.delete('oy2');
-    return true;
+    const keys = ['oc', 'oy1', 'oy2', 'oa', 'ol', 'of', 'osc', 'oso'];
+    const changed = keys.some(key => params.has(key));
+    for (const key of keys) params.delete(key);
+    return changed;
   }
   if (!observationsData) return false;
 

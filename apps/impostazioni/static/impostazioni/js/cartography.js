@@ -1,3 +1,4 @@
+import { setChoiceSummary } from '../../base/js/map-list.js';
 import { fetchJSON, fileToBase64, postJSON } from '../../base/js/api.js';
 import { renderModalForm, showFormError } from '../../base/js/forms.js';
 import { wireParcelMetadataGovernance } from '../../bosco/js/parcel-metadata.js';
@@ -78,7 +79,7 @@ export class CartographyEditor {
       listen(list, 'scroll', () => { this.listStates[kind].scrollTop = list.scrollTop; });
     }
     listen(panel.querySelector('#cartography-sidebar'), 'click', e => {
-      if (!this.busy && !e.target.closest('button, label, select, input, .map-workspace-list, .cartography-list-menu')) this.select(null);
+      if (!this.busy && !e.target.closest('button, label, select, input, summary, .map-workspace-list, .cartography-list-menu')) this.select(null);
     });
     listen(panel, 'click', e => {
       if (e.target.closest('.cartography-list-menu summary[aria-disabled=true]')) e.preventDefault();
@@ -228,16 +229,14 @@ export class CartographyEditor {
   updateListControls(kind) {
     const state = this.listStates[kind];
     const {count, chosen, totalChosen} = state.selection();
-    const toggle = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}] [data-action=toggle-group]`);
+    const toggle = this.panel.querySelector(`.map-list-header[data-kind=${kind}] [data-action=toggle-group]`);
     toggle.closest('label').hidden = !state.rows.length;
     toggle.checked = state.groupVisible;
     toggle.disabled = !!this.busy || !state.rows.length;
-    const controls = this.panel.querySelector(`.cartography-list-controls[data-kind=${kind}]`);
+    const controls = this.panel.querySelector(`.map-list-controls[data-kind=${kind}]`);
     controls.hidden = !state.rows.length;
     const choose = controls.querySelector('[data-action=choose-matching]');
-    choose.disabled = !!this.busy || !state.groupVisible || !count;
-    choose.checked = count > 0 && chosen === count;
-    choose.indeterminate = chosen > 0 && chosen < count;
+    setChoiceSummary(choose, chosen, count, this.busy || !state.groupVisible);
     controls.querySelector('[data-role=choose-label]').textContent = state.filter.trim()
       ? S.CARTOGRAPHY_LIST_RESULTS : S.CARTOGRAPHY_LIST_ALL;
     controls.querySelector('[data-role=choice-count]').textContent =

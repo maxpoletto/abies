@@ -30,6 +30,8 @@ urlpatterns = [
          name='bosco-observation-form-edit'),
     path('observations/save/', views.observation_save_view,
          name='bosco-observation-save'),
+    path('observations/archive/', views.observation_archive_view,
+         name='bosco-observation-archive'),
     path('observations/delete/', views.observation_delete_view,
          name='bosco-observation-delete'),
     path('observations/<int:observation_id>/detail/', views.observation_detail,

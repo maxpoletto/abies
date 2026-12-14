@@ -27,6 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.base import csv_parcels
 from apps.base.auth import require_writer
+from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.idempotency import begin_nonce_write
 from apps.base.species import selectable_species
 from apps.base.digests import (
@@ -67,14 +68,14 @@ from config.constants import (
     BOSCO_TREE_DIGESTS, DIGEST_FUTURE_PRODUCTION, DIGEST_OBSERVATIONS,
     DIGEST_PARCEL_DENDROMETRY, DIGEST_PARCEL_DENDROMETRY_POINTS,
     DIGEST_PARCELS, DIGEST_PRESERVED_TREES,
-    FIELD_ACC_M, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CHECKSUM,
+    FIELD_ACC_M, FIELD_ARCHIVED, FIELD_CATEGORIES, FIELD_CATEGORY_IDS, FIELD_CHECKSUM,
     FIELD_CLIENT_RECORD_ID, FIELD_CONTENT_TYPE, FIELD_DATA_IDS, FIELD_DATE, FIELD_D_CM,
     FIELD_ESTIMATED_BIRTH_YEAR, FIELD_EXISTING_PHOTO_IDS, FIELD_H_M,
     FIELD_H_MEASURED, FIELD_HEIGHT_PX, FIELD_ID, FIELD_LAT, FIELD_LON, FIELD_NAME,
     FIELD_NOTE, FIELD_NUMBER, FIELD_OPERATOR, FIELD_ORIGINAL_FILENAME,
     FIELD_PARCEL_ID, FIELD_PHOTOS, FIELD_REGION_ID, FIELD_SIZE_BYTES, FIELD_SOURCE,
     FIELD_SPECIES_ID, FIELD_TAKEN_AT, FIELD_TEXT, FIELD_THUMBNAIL_URL, FIELD_URL, FIELD_WIDTH_PX, HTML,
-    ROW_ID, VERSION,
+    ROW_ID, ROWS, STATUS, STATUS_NOT_FOUND, VERSION,
 )
 
 ALLOWED_SATELLITE_LAYERS = {'ndvi', 'ndmi', 'evi'}
@@ -342,38 +343,61 @@ def observation_save_view(request):
 @require_writer
 @require_POST
 def observation_delete_view(request):
+    return _change_observations(request, delete=True)
+
+
+@login_required
+@require_writer
+@require_POST
+def observation_archive_view(request):
+    return _change_observations(request, delete=False)
+
+
+def _change_observations(request, *, delete):
     body, error = parse_json_body(request)
     if error:
         return error
-    row_id = int_or_none(body.get(ROW_ID))
-    if row_id is None:
-        raise Http404
+    rows, error = parse_delete_rows(body, selection_error=S.ERR_OBSERVATION_SELECTION)
+    if error:
+        return error
+    archived = body.get(FIELD_ARCHIVED)
+    if not delete and not isinstance(archived, bool):
+        return validation_error([S.ERR_OBSERVATION_SELECTION])
+    queryset = Observation.objects.all()
+    if ROWS in body:
+        region_id = int_or_none(body.get(FIELD_REGION_ID))
+        if not region_id or not Region.objects.filter(pk=region_id).exists():
+            return JsonResponse({STATUS: STATUS_NOT_FOUND}, status=404)
+        # Older observations can be located solely by their coordinates.
+        queryset = queryset.filter(Q(region_id=region_id) | Q(region_id__isnull=True))
 
     begin_nonce_write(request)
     with transaction.atomic():
-        observation = (
-            Observation.objects.select_for_update()
-            .filter(id=row_id)
-            .first()
+        observations, error = lock_delete_rows(
+            queryset, rows, data_id=DIGEST_OBSERVATIONS,
+            record_fn=lambda obj: build_observation_record(_observation_digest_qs().get(pk=obj.pk)),
         )
-        if observation is None:
-            raise Http404
-        if observation.version != submitted_version(body):
-            fresh = _observation_digest_qs().get(id=observation.id)
-            return conflict_response(
-                data_id=DIGEST_OBSERVATIONS,
-                row_id=fresh.id,
-                record=build_observation_record(fresh),
-            )
-        paths = _observation_photo_paths(observation.photos.all())
-        observation.delete()
-        transaction.on_commit(lambda: _delete_observation_photo_files(paths))
+        if error:
+            return error
+        if delete:
+            paths = _observation_photo_paths(ObservationPhoto.objects.filter(observation_id__in=rows))
+            queryset.filter(pk__in=rows).delete()
+            transaction.on_commit(lambda: _delete_observation_photo_files(paths))
+            changes = dict(deletes=[row_delete(DIGEST_OBSERVATIONS, pk) for pk in rows])
+        else:
+            for observation in observations:
+                if observation.archived != archived:
+                    observation.archived = archived
+                    observation.version += 1
+                    observation.save(update_fields=[FIELD_ARCHIVED, VERSION])
+            changes = dict(patches=[
+                row_patch(DIGEST_OBSERVATIONS, obj.pk, build_observation_record(obj))
+                for obj in _observation_digest_qs().filter(pk__in=rows).order_by('pk')
+            ])
         mark_stale(DIGEST_OBSERVATIONS, 'audit')
 
-    return success_response(
-        request, body, data_id=DIGEST_OBSERVATIONS, row_id=row_id,
-        deletes=[row_delete(DIGEST_OBSERVATIONS, row_id)],
-    )
+    return success_response(request, body, data_id=DIGEST_OBSERVATIONS,
+                            row_id=next(iter(rows)) if len(rows) == 1 else None, **changes)
 
 
 @login_required

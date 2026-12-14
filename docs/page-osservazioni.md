@@ -14,6 +14,7 @@ Each observation stores:
 - region;
 - lat/lon and optional GPS accuracy;
 - one or more observation categories;
+- archive status, initially active;
 - zero or more filesystem-backed photos.
 
 ## Image policy and upload limits
@@ -115,23 +116,41 @@ leave staged data unchanged so the operator can retry or reject the upload.
 
 ## Bosco observations layer
 
-Bosco has an `Osservazioni` map mode. It shows dark-green point markers for
-observations assigned to the selected region. Parcel geometry is used only to add
-parcel context when a coordinate falls inside a known parcel. Category filters
-list all active categories with in-scope counts; year filters include every year
-from the first to the last in-scope observation.
+**Osservazioni** shows points assigned to the selected compresa. The
+**Stato** selector defaults to **Attive**. **Archiviate** shows the archive,
+and **Tutte** includes both states. Category counts reflect the selected
+status and year range. The category list includes active categories with
+zero matches. Years span the first through last observation in the compresa.
+
+**Elenco** opens a sortable table under the map. On a phone the list takes
+the whole workspace and **Chiudi elenco** returns to the map. The table
+shows category, date, operator and description, plus status in **Tutte**.
+It starts with the newest dates first, 15 rows per page. The search filters
+points across every page and stays active when the table is closed. The
+sidebar shows the applied search with a button to clear it.
+
+Clicking a point or checking a row selects the same observation and adds an
+orange ring on the map. A map selection brings checked rows to the top,
+newest selection first. Checking a box leaves the row in place until
+**Raggruppa** or the next map selection. Changing filters clears selection.
+Points within 5 m share a marker. Clicking it opens a list with a checkbox
+for each observation. Hovering over an individual point shows the description,
+date, operator, parcel when known, categories and photo count.
+
+With no selection, clicking a row opens the edit form for writers and
+**Dettagli** for readers. The action bar below the map stays available with
+the list closed. **Dettagli** and **Modifica** apply to one selected row.
+Writers can archive active observations or restore archived ones. A mixed
+selection disables that action. **Elimina** lists the selected records for
+confirmation before deleting them and their photos.
 
 Writers see a `+ Aggiungi` button. Clicking it opens the standard modal form
 `Nuova osservazione` with the current region fixed and lat/lon blank. Clicking a
 blank point on the map in observations mode opens the same modal with lat/lon
 pre-filled from the clicked coordinate.
 
-Clicking an existing observation opens a standard detail modal with date and
-operator on the first row, compresa and formatted position on the second row,
-then the correctly singular/plural category label, free text, and photo
-thumbnails/links. If multiple visible observations are within 5 m, Bosco shows
-one aggregate marker; clicking it opens a chooser modal, and selecting one row
-opens the normal detail modal.
+**Dettagli** opens a modal with date, operator, compresa, formatted position,
+categories, description and photo thumbnails.
 
 Photo thumbnails are captioned by upload-order number; hovering shows filename
 and size. If any photo has its own coordinates more than 10 m from the

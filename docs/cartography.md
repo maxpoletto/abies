@@ -66,9 +66,7 @@ The parcel control is a non-foldable section.
 
 The top part is a list of the region's parcels sorted in natural order (1, 2a,
 2b, ..., 9, 10, ...), or "Nessuna particella" if there are none. The list is
-variable height and up to approximately 300 px tall, enough for 6 full rows.
-[Implementation note: lists here and in the Bosco view should all have the same
-stretch behavior, height, and font size, an Abies constant.]
+the same size as the lists in Bosco. It grows to six full rows, then scrolls.
 
 Every row contains a checkbox, a parcel name and a trash icon. The checkbox
 includes the parcel on the map. The **Visibili** switch above the list
@@ -159,7 +157,8 @@ Any map changes are persistent across tab navigation.
 
 ### Drawing control
 
-The drawing control is a foldable section.
+The drawing control is a foldable section. Its **Visibili** switch remains
+available when the list is closed.
 
 **Nuovo**, next to **Importa…**, opens a drawing session and makes **Linea**
 and **Poligono** available on the map, even in an empty compresa. Finishing a

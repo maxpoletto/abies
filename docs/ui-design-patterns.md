@@ -140,8 +140,8 @@ table. Successful writes, conflicts and background reads use this same path.
 
 ### Table selection and row actions
 
-Harvest records, harvest-plan interventions, marked trees and sampled trees
-have persistent, initially unchecked checkboxes. Selection is controlled by the
+Harvest records, harvest-plan interventions, marked trees, sampled trees and
+Bosco observations have persistent, initially unchecked checkboxes. Selection is controlled by the
 checkboxes, independently of ordinary row actions. Clicking elsewhere on a row
 opens its single-record edit form; intervention rows open their detail page.
 While any row is checked, individual row actions and interactive data cells
@@ -158,12 +158,19 @@ Several checked trees open the bulk-edit form. Harvests and interventions do
 not support bulk editing: **Modifica** remains visible and disabled, with the
 tooltip **La modifica multipla non è disponibile.**
 
-The selection buttons have the same minimum width. **Raggruppa**, with tooltip
-**Mostra prima gli elementi selezionati**, groups checked rows first and opens
-page 1, preserving the column sort within each group. It changes neither
-filters nor totals, charts, exports or map contents. **Annulla** clears the
-selection. Canceling an edit form preserves selection. Saving a changed checked
-record invalidates the selection through its updated version.
+Checking a row updates its map highlight immediately and leaves it on its
+current page. **Raggruppa** brings the currently checked records to page 1,
+most recent selection first. Other rows keep their column sort. Adding a
+selection from the map also groups the rows, including those checked by hand.
+Subsequent checkbox clicks leave rows in place until the next grouping.
+Sorting a column restores ordinary ordering and preserves the selection.
+Neither grouping nor sorting changes filters, totals or the set of map points.
+
+**Annulla** clears selection and restores the ordinary sort. Canceling an
+edit form preserves selection. Saving a change to a checked record invalidates
+the selection through its updated version. The [Bosco observation
+toolbar](page-osservazioni.md#bosco-observations-layer) also offers details
+and archive actions.
 
 The header contains a tri-state checkbox aligned with the row checkboxes. It
 selects all filtered rows across every page, or clears them if all are checked.

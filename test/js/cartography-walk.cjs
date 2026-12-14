@@ -99,7 +99,7 @@ async function walk(browser) {
   const drawingSummary = loc('#cartography-drawings-label');
   assert.deepEqual(await sidebar.locator(':scope > *').evaluateAll(sections => sections.map(section =>
     [section.tagName, section.querySelector('label, summary, h2, [data-action=refresh-terrain]').textContent.trim()])),
-    [['SECTION', 'Compresa'], ['SECTION', 'Particelle'], ['SECTION', 'Strade'], ['DETAILS', 'Disegni'],
+    [['SECTION', 'Compresa'], ['SECTION', 'Particelle'], ['SECTION', 'Strade'], ['SECTION', 'Disegni'],
       ['DIV', 'Aggiorna strati']]);
   assert.equal(await loc('#settings-cartografia a[href*="flaticon.com"]').count(), 0);
   await drawingSummary.click();
@@ -107,7 +107,7 @@ async function walk(browser) {
   assert.ok(await sidebar.getByText('Nessuna particella').isVisible());
   assert.ok(await sidebar.getByText('Nessuna strada').isVisible());
   await drawingSummary.click();
-  const groupSwitches = sidebar.locator('.cartography-list-header [role=switch]:visible');
+  const groupSwitches = sidebar.locator('.map-list-header [role=switch]:visible');
   assert.equal(await groupSwitches.count(), 0);
   const selected = loc('#cartography-region option:checked');
   async function saveRegion(name, description) {
@@ -406,6 +406,7 @@ async function walk(browser) {
   ]);
   await action('save').waitFor({state: 'hidden'});
   await page.goto(url + '/bosco');
+  await loc('[data-role=roads] summary').click();
   const filter = page.getByRole('checkbox', {name: 'Pista di prova'});
   await filter.waitFor();
   const boscoUrl = page.url();
@@ -427,6 +428,7 @@ async function walk(browser) {
   await filter.uncheck();
   assert.equal(await roadCount(page), 0);
   await page.reload();
+  await loc('[data-role=roads] summary').click();
   await filter.waitFor();
   assert.equal(await filter.isChecked(), false);
   assert.equal(await roadCount(page), 0);
@@ -685,7 +687,7 @@ async function walk(browser) {
   assert.ok(await parcelTrash.isDisabled());
   assert.equal(await parcelTrash.getAttribute('title'), 'Questa particella è in uso');
   const icons = await parcelTrash.evaluate(trash => {
-    const choice = trash.parentElement.querySelector('.cartography-choice-control');
+    const choice = trash.parentElement.querySelector('.map-choice-control');
     const aligned = [choice, trash].map(element => {
       const box = element.getBoundingClientRect();
       return {height: box.height, centerY: box.top + box.height / 2};

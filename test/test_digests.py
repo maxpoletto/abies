@@ -608,13 +608,13 @@ class TestGenerateBoscoDigests:
             obs.id, obs.version, parcels[0].region_id, [cat2.id, cat1.id],
             '2026-07-25',
             'Frana sul sentiero', 38.5, 16.3, 4, 'Mario',
-            ['viabilita, test', 'rifiuti-test'], 1,
+            ['viabilita, test', 'rifiuti-test'], 1, False,
         ]]
         assert cols == [
             ROW_ID, VERSION, FIELD_REGION_ID, FIELD_CATEGORY_IDS,
             S.COL_DATE, S.COL_TEXT,
             S.COL_LAT, S.COL_LON, S.CSV_COL_ACC_M, S.COL_OPERATOR,
-            S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT,
+            S.COL_OBSERVATION_CATEGORIES, FIELD_PHOTO_COUNT, 'archived',
         ]
         digest_categories = {
             row[FIELD_ID]: row[FIELD_NAME] for row in data[FIELD_CATEGORIES]

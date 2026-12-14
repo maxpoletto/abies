@@ -288,6 +288,7 @@ globalThis.document = {
 
 const tableInstances = [];
 class MockSortableTable {
+  updateTable() {}
   constructor(opts) {
     for (const controls of [opts.controlsStart, opts.controlsEnd]) {
       if (controls) opts.container.appendChild(controls);

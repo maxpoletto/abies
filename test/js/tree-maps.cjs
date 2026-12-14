@@ -77,7 +77,10 @@ const {observeMaps} = require('./map-browser.cjs');
       assert.equal(await table.locator('.table-delete-checkbox').count(),20);
       assert.equal(await table.locator('.action-edit,.action-delete').count(),0);
       await rows.first().locator('.table-delete-checkbox').check();
+      assert.equal((await halos('.tree-detail-map')).length,1,'A checkbox highlights immediately');
       await clickPoint('.tree-detail-map',coordinates[22]);
+      assert.equal(await rows.first().locator('.table-delete-checkbox').isChecked(),true);
+      assert.equal(await rows.locator('.table-delete-checkbox:checked').count(),2,'Map selection groups without a button click');
       assert.equal(await table.locator('.table-selection-count').innerText(),'2 selezionati');
       assert.equal((await halos('.tree-detail-map')).length,2);
       assert.deepEqual((await mapState('.tree-detail-map',coordinates)).center,all.center,

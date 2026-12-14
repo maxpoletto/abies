@@ -173,7 +173,7 @@ export async function deleteRowWithVersion(
   if (!row) return false;
   const vcol = digest.columns.indexOf(VERSION);
   const version = vcol >= 0 ? row[vcol] : 0;
-  return postVersionedDelete(dataId, url, {
+  return postVersionedRows(dataId, url, {
     [ROW_ID]: String(rowId), [VERSION]: String(version),
     [FIELD_NONCE]: crypto.randomUUID(),
   }, {
@@ -184,17 +184,17 @@ export async function deleteRowWithVersion(
   });
 }
 
-/** Delete a reviewed snapshot of explicit row IDs and their cached versions. */
-export async function deleteRowsWithVersions(
+/** Submit a reviewed snapshot of explicit row IDs and their cached versions. */
+export async function submitVersionedRows(
   dataId, rows, url, { body = {}, onSuccess, onConflict } = {},
 ) {
   if (!rows.length) return false;
-  return postVersionedDelete(dataId, url, {
+  return postVersionedRows(dataId, url, {
     ...body, [ROWS]: rows, [FIELD_NONCE]: crypto.randomUUID(),
   }, { onSuccess, onConflict });
 }
 
-async function postVersionedDelete(dataId, url, body, { onSuccess, onConflict }) {
+async function postVersionedRows(dataId, url, body, { onSuccess, onConflict }) {
   let data, status;
   try {
     ({ data, status } = await postJSON(url, body));

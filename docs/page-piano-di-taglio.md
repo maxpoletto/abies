@@ -435,8 +435,9 @@ The modal displays:
    The header's tri-state checkbox selects all filtered trees across every
    page or clears selection. Shift-click selects a range. With checked rows,
    the toolbar shows their count, **Raggruppa**, **Modifica**,
-   **Elimina**, and **Annulla**. Selected-first ordering preserves
-   the column sort within each group. Filter changes clear selection; sorting,
+   **Elimina**, and **Annulla**. Checking a row highlights its tree immediately.
+   **Raggruppa** and selecting a tree on the map bring checked rows to the
+   top, most recent selection first. Filter changes clear selection. Sorting,
    pagination and unchanged refreshes preserve it. **Elimina** always opens
    one confirmation listing all selected marks.
 

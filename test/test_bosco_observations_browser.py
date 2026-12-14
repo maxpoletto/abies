@@ -1,0 +1,34 @@
+"""Bosco sidebar, observation selection and map/list synchronization in Chromium."""
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from test.test_bosco_views import _pai_row
+from test.test_cartography_browser import live_server, road_editor_data  # noqa: F401
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width,reader', [(1280, False), (390, False), (1280, True)])
+def test_observation_list(live_server, client, writer_user, reader_user, road_editor_data,
+                          species, settings, width, reader):
+    from apps.base.models import Observation, ObservationCategory, Tree
+
+    parcel, _, _ = road_editor_data
+    _pai_row(Tree.objects.create(species=species[0]), parcel, lat=38.005, lon=16.006)
+    category = ObservationCategory.objects.create(name='Prova')
+    for i, name in enumerate(('Frana', 'Vento', 'Ramo'), 1):
+        obs = Observation.objects.create(region=parcel.region, date=f'2026-01-0{i}', operator='Luca',
+                                         text=name, lat=38.005, lon=16.002 if i == 1 else 16.008)
+        obs.categories.add(category)
+    client.force_login(reader_user if reader else writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'bosco-observations.cjs')],
+        env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+             'TEST_REGION': str(parcel.region_id), 'TEST_READER': str(int(reader)),
+             'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+        capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not Observation.objects.filter(archived=True).exists()
+    assert Observation.objects.count() == 3
