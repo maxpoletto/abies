@@ -73,6 +73,31 @@ def test_import_geojson_and_gpx_keep_distinct_parts(client, writer_user, regions
     assert parts[1]['coordinates'] == [[16, 38.1], [16, 38.2]]
 
 
+def test_promote_two_roads_from_one_gpx_then_delete_drawing(client, writer_user, regions):
+    client.force_login(writer_user)
+    region = regions[0]
+    gpx = """<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk>
+        <trkseg><trkpt lat="38" lon="16"/><trkpt lat="38.1" lon="16"/></trkseg>
+        <trkseg><trkpt lat="38" lon="17"/><trkpt lat="38.1" lon="17"/></trkseg>
+    </trk></gpx>"""
+    assert import_file(client, region, 'gpx', gpx).status_code == 200
+    state = workspace(client, region)
+    drawing, = state['drawings']
+    source = {'id': drawing['id'], 'version': drawing['version']}
+    for name, part in zip(['Ovest', 'Est'], drawing['parts'], strict=True):
+        response = write(client, region, 'road', **source, name=name, parts=[part],
+                         road_type_id=state['road_types'][0]['id'])
+        assert response.status_code == 200, response.content
+        assert workspace(client, region)['drawings'] == [drawing]
+
+    assert write(client, region, 'remove-drawing', **source).status_code == 200
+    state = workspace(client, region)
+    assert state['drawings'] == []
+    assert {road['name']: road['geometry'] for road in state['roads']} == {
+        'Ovest': drawing['parts'][0], 'Est': drawing['parts'][1],
+    }
+
+
 def test_dxf_import_requires_crs_and_projects_coordinates(client, writer_user, regions):
     from apps.base.models import MapDrawing
 
@@ -457,10 +482,11 @@ def test_walk_to_published_road(client, walk, parcels):
     assert workspace(client, region)['terrain']['state'] == 'queued'
     road, = client.get('/api/geo/roads.geojson').json()['features']
     assert road['geometry'] == joined and road['properties']['road_type_id'] == kind
-    copied, = workspace(client, region)['drawings']
+    retained, copied = workspace(client, region)['drawings']
+    assert retained == drawing
     assert copied['name'] == 'Laterale' and copied['parts'] == [last]
-    assert write(client, region, 'restore', source_id=state['sources'][0]['id']).json()['added'] == 1
-    assert workspace(client, region)['drawings'][-1]['parts'] == drawing['parts']
+    restored = write(client, region, 'restore', source_id=state['sources'][0]['id']).json()
+    assert restored['added'] == 0 and restored['drawing_id'] == drawing['id']
 
 
 def test_publish_empty_region_for_field_device(client, writer_user, settings):
@@ -787,6 +813,7 @@ def test_promote_first_parcel_then_add_a_piece(client, writer_user, regions, ecl
         assert result.status_code == 200, result.content
         return result.json()['drawing_id']
     first = draw(polygon)
+    drawings = workspace(client, region)['drawings']
     data = {'id': first, 'version': 1, 'name': '2a', 'eclass_id': eclasses[0].pk}
     assert write(client, region, 'parcel', **data, area_ha='abc').status_code == 400
     assert write(client, region, 'parcel', **data).status_code == 200
@@ -799,7 +826,7 @@ def test_promote_first_parcel_then_add_a_piece(client, writer_user, regions, ecl
     reference = client.get('/ipso/reference.json', **auth).json()
     assert reference['reference_version'] != original_version
     assert [row['parcel_id'] for row in reference['parcels']] == [parcel.pk]
-    assert workspace(client, region)['drawings'] == []
+    assert workspace(client, region)['drawings'] == drawings
     # Appending a piece also compares against imported outlines with elevations.
     existing = parcel.map_features.get()
     existing.geometry['coordinates'][0][1].append(100)
@@ -807,11 +834,13 @@ def test_promote_first_parcel_then_add_a_piece(client, writer_user, regions, ecl
     original = existing.geometry
     next_piece = {'type': 'Polygon', 'coordinates': [[[17, 38], [17.1, 38], [17, 38.1], [17, 38]]]}
     other = draw(next_piece)
+    drawings = workspace(client, region)['drawings']
     append = {'id': other, 'version': 1, 'parcel_id': parcel.pk}
     assert write(client, region, 'parcel', **append, parcel_version=0).status_code == 400
     assert write(client, region, 'parcel', **append, parcel_version=parcel.version, parts=[polygon]).status_code == 400
     assert write(client, region, 'parcel', id=other, version=1, name='2a', eclass_id=eclasses[0].pk).status_code == 400
     assert write(client, region, 'parcel', **append, parcel_version=parcel.version).status_code == 200
+    assert workspace(client, region)['drawings'] == drawings
     assert parcel.map_features.count() == 2
     existing.refresh_from_db()
     assert existing.geometry == original
@@ -844,6 +873,7 @@ def test_promotion_protects_other_parcels_and_legacy_outlines(client, writer_use
                      parcel_id=east.pk, parcel_version=east.version)
     assert response.status_code == 200, response.content
     assert east.map_features.get().geometry == square(17)
+    assert workspace(client, region)['drawings'][0]['parts'] == [square(16)]
 
 
 def test_edit_road_properties_points_and_delete(client, writer_user, regions):

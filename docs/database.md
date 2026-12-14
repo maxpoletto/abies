@@ -909,6 +909,8 @@ The road overlay includes only published rows.
 from one accepted session. Its unique session ID survives inbox deletion.
 `MapDrawing` holds a region's editable geometry, per-fix accuracy and notes,
 and an edit version. Its ordered parts keep trace segments and individual
-points together. A recorded walk has at most one working copy. Importing the
-walk opens that copy, or restores the complete recording if the copy has
-been deleted or promoted. Hand-drawn shapes and copied parts have no source.
+points together. Promotion writes the submitted geometry to a separate
+`MapFeature` and leaves the drawing and its version unchanged. A recorded walk
+has at most one working copy. Importing the walk opens that copy, or restores
+the complete recording if the copy has been deleted. Hand-drawn shapes and
+copied parts have no source.

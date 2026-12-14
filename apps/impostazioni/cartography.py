@@ -145,7 +145,6 @@ def promote_parcel(drawing, parts, body):
             raise ValueError(' '.join(errors))
         parcel = targets.create(region=drawing.region, name=name, **values)
     MapFeature.objects.create(parcel=parcel, geometry=geometry, members={'type': 'Feature'})
-    drawing.delete()
     return {'parcel_id': parcel.pk, 'parcel_name': parcel.name}
 
 
@@ -284,7 +283,6 @@ def edit_workspace(region_id, action, body):
         if action == 'road':
             road = MapFeature.objects.create(region_id=region_id, road_type=road_type(body), name=required_name(body),
                                              geometry=feature_geometry(parts, 'LineString'))
-            drawing.delete()
             return {'road_id': road.pk}
         drawing.parts = parts
         drawing.version += 1

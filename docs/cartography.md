@@ -170,9 +170,9 @@ this way and promote it to the compresa's first parcel. Canceling returns to
 the previous selection.
 
 Each drawing has a name and geometry. For imported drawings, the name is
-chosen on import. The list includes hand-drawn and imported drawings until
-they are deleted or promoted. Its visibility checkboxes, **Visibili** switch,
-name filter and count work like those in the other lists. The trash icon on a
+chosen on import. Hand-drawn and imported drawings stay in the list until
+deleted. The visibility checkboxes, **Visibili** switch, name filter and
+count work like those in the other lists. The trash icon on a
 row deletes that drawing after confirmation. The **Azioni disegni** menu offers
 **Elimina tutti i disegni…**. Its confirmation counts all drawings in the
 compresa, including hidden drawings and those excluded by the filter.
@@ -193,22 +193,18 @@ particella esistente** and select the parcel that will gain the piece. New
 roads and parcels use the same property fields as **Proprietà**. The button
 is disabled when there is no eligible drawing selected.
 
-The operator can open **Promuovi** while editing. **Annulla** in the modal
-returns to the drawing with the edits still on screen. The drawing's own
-**Salva** and **Annulla** are still available. Confirming the promotion saves
-the new road, new parcel or additional parcel piece and removes the drawing
-in one operation. If it fails, the drawing remains available to edit.
+**Promuovi** uses the geometry on screen and leaves the saved drawing
+unchanged. Deleting or editing the drawing later has no effect on the road
+or parcel.
 
-**Promuovi** uses the whole drawing as it appears in the editor. In
-**Modifica**, the operator can remove unwanted parts and use the rest for one
-road or parcel. For example, if a walk follows a road through a gate and then
-turns onto a side road, the operator can remove the side-road segment and the
-gate point, join the traces on either side of the gate, and inspect the
-connection before promoting the road. For a parcel, the operator can keep the
-traces that follow its boundary and close the outline.
+For example, a GPX file might contain two tracks that follow different roads.
+In **Modifica**, the operator can remove the second track and choose
+**Promuovi** directly. Reopening the drawing shows both tracks again, ready
+to repeat the process for the other road. Choosing **Salva** before promotion
+would save the trimmed drawing instead.
 
-After promotion, the complete walk is also available for a fresh import under
-**Da Ipso → Già importati**.
+If validation fails, the promotion form stays open for corrections.
+**Annulla** returns to the drawing with the edits still on screen.
 
 As always, map changes are persistent across tab navigation.
 
@@ -287,10 +283,9 @@ Survey drawings can likewise be imported again from the original survey.
 Restoring a drawing imported from a file requires the original file.
 
 Importing the same walk again opens its existing working copy. For example,
-if the operator corrected the first
-segment and removed the second, both decisions are preserved. Once the whole
-drawing has been deleted or promoted, importing the walk again creates a
-fresh drawing from the complete original recording.
+if the operator corrected the first segment and removed the second, both
+saved edits are preserved. Once the drawing has been deleted, importing the
+walk again creates a fresh drawing from the complete original recording.
 
 ## Working with vertices
 

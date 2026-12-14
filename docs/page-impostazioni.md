@@ -139,12 +139,14 @@ class by name is selected, and the cadastral area can be left blank. In a
 compresa with cataloged parcels, the destination selector also offers to add
 the polygon to an existing parcel.
 
-The trash icon above **Disegni** clears the working copies in the selected
-compresa. **Importa… → Da Ipso → Già importati** reopens the edited copy if
-one exists.
-After deletion or promotion it restores the original field measurements, even
-after inbox cleanup. The selected compresa uses the `c` query parameter and
-the basemap uses `mt`.
+**Promuovi** uses the geometry on screen for the road or parcel. The last
+saved drawing stays in **Disegni** and can be reused or deleted independently.
+The trash icon on a row deletes that drawing. **Elimina tutti i disegni…**
+clears the working copies in the selected compresa. **Importa… → Da Ipso →
+Già importati** reopens the saved copy if one exists. After deletion it
+restores the original field measurements, even after inbox cleanup.
+The selected compresa uses the `c` query parameter and the basemap uses `mt`.
+
 **Da file** accepts multiple GeoJSON, GPX, ASCII DXF and Shapefile datasets.
 Each geometry file becomes its own drawing. All DXFs in one selection use the
 same EPSG code. **Da rilevamento** lists surveys with positions in the selected

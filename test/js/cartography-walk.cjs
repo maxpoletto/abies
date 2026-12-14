@@ -211,7 +211,7 @@ async function walk(browser) {
   await loc('#trace-toggle').click();
   await loc('#trace-toggle').click();
   await record([38.0008, 38.0009], 16.0002);
-  await loc('#btn-end').click();
+  await loc('#point-end').click();
   await loc('#end-confirm').click();
   await loc('#screen-done').waitFor();
 
@@ -434,9 +434,7 @@ async function walk(browser) {
   assert.equal(await roadCount(page), 1);
 
   await page.goto(editor);
-  await action('open-import').click();
-  await modal.locator('[data-action=restore]').click();
-  await drawings.first().waitFor({state: 'attached'});
+  await drawings.getByRole('button', {name: 'Traccia nord', exact: true}).waitFor();
   await sidebar.locator('.cartography-list-menu > summary').click();
   await action('clear').click();
   await modal.locator('[data-action=confirm]').click();
@@ -560,8 +558,8 @@ async function walk(browser) {
   const selectedParcel = loc('#cartography-parcels [data-action=select-item][aria-pressed=true]');
   await selectedParcel.waitFor();
   assert.equal((await selectedParcel.textContent()).trim(), '2a');
-  assert.equal(await drawings.count(), 0);
-  assert.equal(await groupSwitches.count(), 1);
+  assert.equal(await drawings.getByRole('button', {name: 'Confine', exact: true}).count(), 1);
+  assert.equal(await groupSwitches.count(), 2);
   await page.getByText('Aggiornamento in attesa.', {exact: true}).waitFor();
   assert.ok(await action('refresh-terrain').isDisabled());
   const terrainUrl = `/api/impostazioni/cartography/${await loc('#cartography-region').inputValue()}/terrain/`;
