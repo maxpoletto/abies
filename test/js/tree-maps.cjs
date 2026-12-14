@@ -16,6 +16,7 @@ const {observeMaps} = require('./map-browser.cjs');
     const coordinates = JSON.parse(process.env.TEST_COORDINATES);
     const table = page.locator('.tree-measurement-table');
     const rows = table.locator('.sortable-table-row');
+    const measured = table.locator('th[data-column="h misurata"]');
     async function mapState(selector, expected) {
       await page.waitForFunction(selector => {
         const root=document.querySelector(selector), map=window.testMaps?.find(map=>map.getContainer()===root);
@@ -65,6 +66,12 @@ const {observeMaps} = require('./map-browser.cjs');
       await page.goto(url+path);
       await rows.first().waitFor();
       assert.equal(await rows.count(),20,'Both tree tables show twenty rows per page');
+      assert.equal(await table.locator('th[data-column="h (m)"] + th[data-column="h misurata"]').count(),1);
+      assert.match(await measured.innerText(), /^Misurata/);
+      assert.match(await measured.getAttribute('title'), /misurata.*stimata.*equazioni/);
+      const flags=await rows.locator('td[data-column="h misurata"]').allTextContents();
+      assert.equal(flags.filter(value=>value==='Sì').length,1);
+      assert.equal(flags.filter(value=>value==='No').length,19);
       const all=await mapState('.tree-detail-map',coordinates);
       checkFrame(all,24);
       assert.equal(await table.locator('.table-delete-checkbox').count(),20);
@@ -133,6 +140,7 @@ const {observeMaps} = require('./map-browser.cjs');
     await page.goto(`${url}/campionamenti?s=${process.env.TEST_STRUCTURED}`);
     await rows.first().waitFor();
     assert.equal(await rows.count(),20);
+    assert.equal(await measured.count(),0,'Structured surveys hide the measured-height column');
     checkFrame(await mapState('.rilevamenti-map',[[38.2,16.2],[38.21,16.21]]),3);
     await rows.first().locator('.table-delete-checkbox').check();
     await rows.nth(13).locator('.table-delete-checkbox').check();

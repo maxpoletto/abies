@@ -557,24 +557,20 @@ export const COL_OBSERVATION_CATEGORIES = 'Categorie';
 export const COL_PHOTO_COUNT = 'Foto';
 
 // Table display labels; digest keys and CSV headers are independent.
-const TREE_MEASUREMENT_LABELS = {
+export const TREE_COLUMN_LABELS = {
   diameter: 'Diam (cm)',
   height: 'Alt (m)',
+  heightMeasured: 'Misurata',
   volume: 'Vol (m3)',
   mass: 'Massa (q)',
   accuracy: 'Acc (m)',
-};
-export const SAMPLED_TREE_COLUMN_LABELS = {
   area: 'Area',
   number: 'Albero',
   shoot: 'Poll',
   standard: 'Mat',
-  ...TREE_MEASUREMENT_LABELS,
 };
-export const MARKED_TREE_COLUMN_LABELS = {
-  ...TREE_MEASUREMENT_LABELS,
-  heightMeasured: 'Misura alt',
-};
+export const TOOLTIP_HEIGHT_MEASURED =
+  'Indica se l’altezza è stata misurata sul campo oppure stimata con le equazioni d’altezza.';
 
 // Status message fragments
 export const STATUS_NO_SAMPLES = 'nessun campione';
@@ -702,8 +698,8 @@ export const MARK_CLOSED_BANNER   =
 export const NEW_MARK_TITLE       = 'Nuovo albero martellato';
 export const EDIT_MARK_TITLE      = 'Modifica albero martellato';
 export const IMPORT_MARKS_TITLE   = 'Importa martellata da CSV';
-export const LABEL_D_CM           = TREE_MEASUREMENT_LABELS.diameter;
-export const LABEL_H_M            = TREE_MEASUREMENT_LABELS.height;
+export const LABEL_D_CM           = TREE_COLUMN_LABELS.diameter;
+export const LABEL_H_M            = TREE_COLUMN_LABELS.height;
 export const LABEL_OPERATOR       = 'Operatore';
 export const ERR_D_CM_REQUIRED    = 'D obbligatorio.';
 export const ERR_H_M_REQUIRED     = 'h obbligatoria.';

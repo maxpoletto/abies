@@ -294,7 +294,7 @@ The modal displays:
    The table lists `tree_mark` rows under this item, with 20 rows per page.
    Columns:
 
-       Data / Particella / Numero / Gruppo / Specie / Diam (cm) / Alt (m) / Misura alt /
+       Data / Particella / Numero / Gruppo / Specie / Diam (cm) / Alt (m) / Misurata /
        Vol (m3) / Massa (q) / Lat / Lon / Acc (m) / Operatore
 
    Shared columns have the same minimum widths as in Rilevamenti. They grow
@@ -867,9 +867,10 @@ chart layout, colors, legend, and summary calculations across all three uses.
 The Intervento view enables TreeDetail's optional parcel summary selector;
 free-survey consumers retain the combined summary.
 
-`Numero` is stored on `tree_mark.number`. `h misurata`
-carries the boolean `h_measured`, rendered in the table as a small
-filled / outlined dot.
+`Numero` is stored on `tree_mark.number`. The table displays `h misurata`
+as **Misurata**, using **Sì** when `h_measured` is true and **No** otherwise.
+The header tooltip explains the difference between measured and estimated
+heights.
 
 Preserved trees (trees with current non-null `tree_sample.preserved_number`)
 cannot become tree_marks (a mark form rejects them); no client-side filtering

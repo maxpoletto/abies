@@ -486,12 +486,12 @@ const payloads = new Map([
 
 const treeColumns = [
   ROW_ID, S.COL_SAMPLE_AREA, S.COL_REGION, S.COL_PARCEL, S.COL_TREE_NUM, S.COL_SPECIES,
-  S.COL_D_CM, S.COL_H_M, S.COL_V_M3, S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_AREA_NUM,
+  S.COL_D_CM, S.COL_H_M, S.COL_H_MEASURED, S.COL_V_M3, S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_AREA_NUM,
   S.COL_SAMPLE_DATE,S.COL_TYPE,S.COL_COPPICE_SHOOT,S.COL_COPPICE_STD,S.COL_L10_MM,S.COL_MASS_Q,S.COL_PRESERVED,
 ];
 const freeTreeDigest = digest(treeColumns, [
-  [201, null, 'A', '1', 1, 'Abete bianco', 30, 20, 1.2, 38.1, 16.2, 4, ''],
-  [202, null, 'A', '10b', 2, 'Faggio', 40, 22, 2.4, 38.2, 16.3, null, ''],
+  [201, null, 'A', '1', 1, 'Abete bianco', 30, 20, true, 1.2, 38.1, 16.2, 4, ''],
+  [202, null, 'A', '10b', 2, 'Faggio', 40, 22, false, 2.4, 38.2, 16.3, null, ''],
 ]);
 freeTreeDigest.diameter_class_mode = 'shifted_up';
 
@@ -590,9 +590,9 @@ eq(globalThis.__rilevamentiMapInstances.at(-1).destroyed, true, 'free survey tea
 treeLoads.get('/api/campionamenti/trees/2/').resolve(freeTreeDigest);
 await flushAsyncWork();
 const structuredTreeDigest = digest(treeColumns, [
-  [301,50,'Serra','01b',1,'Abete bianco',30,20,1.2,38.1,16.2,4,'7'],
-  [302,51,'Serra','01b',1,'Faggio',40,22,2.4,38.2,16.3,3,'72'],
-  [303,52,'Serra San Bruno','9',1,'Faggio',40,22,2.4,38.3,16.4,3,'7'],
+  [301,50,'Serra','01b',1,'Abete bianco',30,20,true,1.2,38.1,16.2,4,'7'],
+  [302,51,'Serra','01b',1,'Faggio',40,22,true,2.4,38.2,16.3,3,'72'],
+  [303,52,'Serra San Bruno','9',1,'Faggio',40,22,true,2.4,38.3,16.4,3,'7'],
 ]);
 treeLoads.get('/api/campionamenti/trees/1/').resolve(structuredTreeDigest);
 await flushAsyncWork();
@@ -644,6 +644,7 @@ const labelledFields=[
  [S.COL_COPPICE_STD,'Mat','mat',true,'✓'],
  [S.COL_D_CM,'Diam (cm)','diam',30,'>29'],
  [S.COL_H_M,'Alt (m)','alt',15.5,'>15'],
+ [S.COL_H_MEASURED,'Misurata','mis',true,'sì'],
  [S.COL_L10_MM,'L10 (mm)','l10',2,'>1'],
  [S.COL_V_M3,'Vol (m3)','vol',1.25,'>1'],
  [S.COL_MASS_Q,'Massa (q)','massa',10.5,'>10'],
@@ -726,6 +727,11 @@ eq(exportedDendrometryRowIds, [202],
 campionamenti.onQueryChange({ s: '1' });
 await flushAsyncWork();
 eq(surveyMap.hidden, false, 'switching back restores the structured survey map');
+const structuredColumns = tableInstances.at(-1).columns;
+eq(structuredColumns.find(column => column.key === S.COL_H_MEASURED)?.hidden, true,
+   'switching to a structured survey hides the measured flag');
+eq(matchesSearch(structuredTreeDigest.rows[0], searchTerms('misurata:sì'), structuredColumns), false,
+   'a hidden height flag is unavailable to structured survey filters');
 eq(detail.destroyed, true, 'switching survey disposes the previous tree detail');
 const structuredDetail = globalThis.__treeDetailInstances.at(-1);
 const areaMap=globalThis.__rilevamentiMapInstances.at(-1);

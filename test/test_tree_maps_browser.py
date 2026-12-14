@@ -39,7 +39,7 @@ def test_tree_maps_frame_listed_rows(live_server, client, writer_user, parcels, 
         if lat is not None:
             coordinates.append([lat,lon])
         values = dict(tree=tree, parcel=parcel, number=number, d_cm=30, h_m=20, volume_m3=1, mass_q=9)
-        TreeMark.objects.create(harvest_plan_item=item, date=date(2026,12,1), lat=lat, lon=lon, **values)
+        TreeMark.objects.create(harvest_plan_item=item, date=date(2026,12,1), lat=lat, lon=lon, h_measured=number == 1, **values)
         TreeSample.objects.create(sample=free_sample, lat=lat, lon=lon, h_measured=number == 1, **values)
         TreeSample.objects.create(sample=samples[number > 13], lat=39, lon=17, h_measured=number == 1, **values)
     hypsometry.replace_active_set([

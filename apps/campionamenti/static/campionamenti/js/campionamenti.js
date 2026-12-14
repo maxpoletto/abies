@@ -45,7 +45,7 @@ import { downloadBlob, downloadFromURL } from '../../base/js/csv-export.js';
 import { speciesNamesFromDigest } from '../../base/js/charts.js';
 import { withTreeColorColumns } from '../../base/js/tree-colors.js';
 import { TreeDetail } from '../../base/js/tree-detail.js';
-import { SAMPLED_TREE_COLUMNS as TREES_COLS } from '../../base/js/tree-table-columns.js';
+import { SAMPLED_TREE_COLUMNS, STRUCTURED_TREE_COLUMNS } from '../../base/js/tree-table-columns.js';
 import { editSelectedTrees } from '../../base/js/tree-bulk-edit.js';
 import { cloneTemplate } from '../../base/js/templates.js';
 import { RilevamentiMap } from './rilevamenti-map.js';
@@ -124,7 +124,7 @@ function areaInUse(areaId) {
   return samplesData.rows.some(r => r[c] === areaId);
 }
 
-const TREE_SEARCH_COLUMNS = Object.entries(TREES_COLS).map(([key, def]) => ({key, ...def}));
+const TREE_SEARCH_COLUMNS = Object.entries(STRUCTURED_TREE_COLUMNS).map(([key, def]) => ({key, ...def}));
 const AREA_SEARCH_FIELDS = new Map([
   [S.COL_REGION, S.COL_REGION], [S.COL_PARCEL, S.COL_PARCEL], [S.COL_AREA_NUM, S.COL_NUMBER],
 ]);
@@ -760,7 +760,7 @@ function areaSearch(areaId, surveyId = activeSurveyId) {
 
 function areaRowSearch(area, columns) {
   return [...AREA_SEARCH_FIELDS].map(([key, source]) =>
-    columnSearchTerm(TREES_COLS[key].label, area[columns.indexOf(source)]),
+    columnSearchTerm(STRUCTURED_TREE_COLUMNS[key].label, area[columns.indexOf(source)]),
   ).join(' ');
 }
 
@@ -831,9 +831,10 @@ function updateSurveyMapVisibility(data) {
 }
 
 function buildColumnDefs(columns) {
+  const metadata = surveyGridId(activeSurveyId) == null ? SAMPLED_TREE_COLUMNS : STRUCTURED_TREE_COLUMNS;
   const defs = {};
   for (const c of columns) {
-    defs[c] = TREES_COLS[c] || { label: c, width: '90px' };
+    defs[c] = metadata[c] || { label: c, width: '90px' };
   }
   return withTreeColorColumns(withParcelLinks(defs,columns), columns, speciesNames);
 }

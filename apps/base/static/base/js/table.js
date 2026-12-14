@@ -94,7 +94,7 @@ export class TableWrapper {
    * @param {HTMLElement} opts.container — element to render into
    * @param {{columns: string[], rows: any[][]}} [opts.digest]
    * @param {Object<string, {label: string, type?: string, formatter?: Function,
-   *         width?: string, className?: string, cellClassName?: string,
+   *         width?: string, className?: string, cellClassName?: string, headerTitle?: string,
    *         searchMatch?: 'exact'}>} opts.columnDefs
    *   Column metadata keyed by digest column name.
    * @param {boolean} [opts.canModify]
@@ -473,6 +473,10 @@ export class TableWrapper {
     const SortableTable = withNaturalSort(window.SortableTable,
       () => this._selectedFirst ? this._selection : null);
     this._table = new SortableTable(tableOptions);
+    for (const header of this._tableEl.querySelectorAll('.sortable-table-header')) {
+      const title = this.columnDefs[header.dataset.column]?.headerTitle;
+      if (title) header.title = title;
+    }
     this._buildSummaryRow();
     this._buildSelectionHeader();
 

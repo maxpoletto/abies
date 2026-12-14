@@ -87,9 +87,9 @@ async function run() {
   if (treeTable) host.classList.add('tree-measurement-table');
   scope.appendChild(host);
   if (view === 'samples') host.dataset.target = 'trees-table-host';
-  const measurements = [S.COL_D_CM, S.COL_H_M, S.COL_V_M3, S.COL_MASS_Q, S.COL_LAT, S.COL_LON, S.COL_ACC_M];
+  const measurements = [S.COL_D_CM, S.COL_H_M, S.COL_H_MEASURED, S.COL_V_M3, S.COL_MASS_Q, S.COL_LAT, S.COL_LON, S.COL_ACC_M];
   const treeColumns = view === 'marks'
-    ? [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_GROUP, S.COL_SPECIES, S.COL_H_MEASURED, ...measurements, S.COL_OPERATOR]
+    ? [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_GROUP, S.COL_SPECIES, ...measurements, S.COL_OPERATOR]
     : [S.COL_SAMPLE_DATE, S.COL_REGION, S.COL_PARCEL, S.COL_AREA_NUM, S.COL_TREE_NUM, S.COL_SPECIES,
       S.COL_TYPE, S.COL_COPPICE_SHOOT, S.COL_COPPICE_STD, S.COL_L10_MM, S.COL_PRESERVED, ...measurements];
   const values = {

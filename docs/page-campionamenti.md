@@ -272,12 +272,18 @@ click), the client submits all matching `tree_sample` IDs, across pagination
 pages, so the ZIP matches the visible summary. With no filter the server
 exports the whole survey.
 
-Display columns, in order: `Data`, `Compresa`, `Particella`, `Area`, `Albero`,
-`Specie`, `Tipo`, `Poll`, `Mat`, `Diam (cm)`, `Alt (m)`, `L10 (mm)`, `Vol (m3)`,
-`Massa (q)`, `PAI`, `Lat`, `Lon`, `Acc (m)`. Abbreviations have no trailing dots.
-Shared columns use the same minimum widths as in Martellate. Columns grow
-proportionally to fill wide screens. Headers stay on one line, and the table
-scrolls horizontally when the minimum widths exceed the space available.
+The tree table shows `Data`, `Compresa`, `Particella`, `Area`, `Albero`,
+`Specie`, `Tipo`, `Poll`, `Mat`, `Diam (cm)`, `Alt (m)`, `Misurata`, `L10 (mm)`,
+`Vol (m3)`, `Massa (q)`, `PAI`, `Lat`, `Lon` and `Acc (m)` in that order.
+
+Only free surveys show **Misurata**. The header tooltip explains the
+difference between a measured height (**Sì**) and an estimated height
+(**No**). The filter `misurata:sì` shows only trees with measured heights.
+
+Abbreviations have no trailing dots. Shared columns use the same minimum
+widths as in Martellate. Columns grow proportionally to fill wide screens.
+Headers stay on one line, and the table scrolls horizontally when the
+minimum widths exceed the space available.
 Pressler is not displayed. Missing legacy accuracy is shown as `-`.
 
 The first word of each label is an unambiguous selector, so users can type
@@ -693,10 +699,10 @@ caches are evicted.
 
 Columns: `row_id`, `version`, `Sample area`, `Data campione`,
 `Compresa`, `Particella`, `N. area`, `N. albero`, `Specie`, `Tipo`,
-`Coppice`, `Pollone`, `Matricina`, `D (cm)`, `h (m)`, `L10 (mm)`, `Pressler`, `V (m³)`,
-`m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`, `h misurata`, `Region id`, `Parcel id`.
-The height flag is hidden in the table and supplies the bulk form's
-measured-height count. The final two hidden IDs link parcel names to Bosco
+`Coppice`, `Pollone`, `Matricina`, `D (cm)`, `h (m)`, `h misurata`, `L10 (mm)`,
+`Pressler`, `V (m³)`, `m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`, `Region id`, `Parcel id`.
+Both survey types use `h misurata` for the measured-height count in the
+bulk edit form. The final two hidden IDs link parcel names to Bosco
 without relying on the uniqueness of names across regions.
 Parcel names and IDs come from the `TreeSample` row. Structured rows derive
 their sample-area display from the sample area, with row coordinates falling

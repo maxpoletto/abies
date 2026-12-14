@@ -193,6 +193,22 @@ class TestStaleness:
         ) == (True, 4)
         assert (sample_status.stale, sample_status.dirty_seq) == (True, 1)
 
+    def test_height_column_refresh_covers_untracked_survey_digests(self, db):
+        from types import SimpleNamespace
+        from django.apps import apps
+        from django.db import connection
+
+        survey = Survey.objects.create(name='No status row')
+        known = DigestStatus.objects.create(name='sampled_trees_99999', stale=False, dirty_seq=3)
+        marks = DigestStatus.objects.create(name='mark_trees_99999', stale=False, dirty_seq=2)
+        migration = import_module('apps.base.migrations.0060_sampled_tree_height_order')
+        migration.refresh_sampled_trees(apps, SimpleNamespace(connection=connection))
+        known.refresh_from_db()
+        marks.refresh_from_db()
+        assert (known.stale, known.dirty_seq) == (True, 4)
+        assert (marks.stale, marks.dirty_seq) == (False, 2)
+        assert DigestStatus.objects.get(name=f'sampled_trees_{survey.pk}').stale
+
     def test_concurrent_mark_during_regeneration_survives(
         self, db, settings, tmp_path, monkeypatch,
     ):
@@ -688,12 +704,12 @@ class TestGenerateBoscoDigests:
             ts.id, ts.version, None, '2026-07-16',
             parcels[0].region.name, parcels[0].name, '',
             12, species[0].common_name, S.TYPE_HIGHFOREST, False,
-            0, False, 30, 17.5, 0, 2.0, None, None, False, 38.1, 16.2, 6, False,
+            0, False, 30, 17.5, False, 0, 2.0, None, None, False, 38.1, 16.2, 6,
             parcels[0].region_id, parcels[0].pk,
         ]]
         assert cols[2] == S.COL_SAMPLE_AREA
-        assert cols[-6:] == [S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_H_MEASURED,
-                            COL_REGION_ID, COL_PARCEL_ID]
+        assert cols.index(S.COL_H_MEASURED) == cols.index(S.COL_H_M) + 1
+        assert cols[-5:] == [S.COL_LAT, S.COL_LON, S.COL_ACC_M, COL_REGION_ID, COL_PARCEL_ID]
 
     def test_unstructured_samples_are_excluded_from_dendrometry(
             self, parcels, species, tmp_path, settings,

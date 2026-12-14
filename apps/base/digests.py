@@ -1145,10 +1145,10 @@ SAMPLED_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_SAMPLE_AREA,
                         S.COL_AREA_NUM, S.COL_TREE_NUM,
                         S.COL_SPECIES, S.COL_PRODUCT, COL_COPPICE,
                         S.COL_COPPICE_SHOOT,
-                        S.COL_COPPICE_STD, S.COL_D_CM, S.COL_H_M, S.COL_L10_MM,
-                        S.COL_PRESSLER, S.COL_V_M3, S.COL_MASS_Q,
+                        S.COL_COPPICE_STD, S.COL_D_CM, S.COL_H_M, S.COL_H_MEASURED,
+                        S.COL_L10_MM, S.COL_PRESSLER, S.COL_V_M3, S.COL_MASS_Q,
                         S.COL_PRESERVED, S.COL_LAT, S.COL_LON, S.COL_ACC_M,
-                        S.COL_H_MEASURED, COL_REGION_ID, COL_PARCEL_ID]
+                        COL_REGION_ID, COL_PARCEL_ID]
 
 
 def build_tree_sample_record(ts) -> list:
@@ -1178,11 +1178,11 @@ def build_tree_sample_record(ts) -> list:
         S.TYPE_COPPICE if tree.coppice else S.TYPE_HIGHFOREST,
         tree.coppice,
         ts.shoot, ts.standard,
-        ts.d_cm, float_or_none(ts.h_m), ts.l10_mm, float(ts.pressler_coeff),
+        ts.d_cm, float_or_none(ts.h_m), ts.h_measured, ts.l10_mm, float(ts.pressler_coeff),
         float(ts.volume_m3) if ts.volume_m3 is not None else None,
         float(ts.mass_q) if ts.mass_q is not None else None,
         ts.preserved_number is not None,
-        lat, lon, ts.acc_m, ts.h_measured, parcel.region_id, parcel.pk,
+        lat, lon, ts.acc_m, parcel.region_id, parcel.pk,
     ]
 
 
