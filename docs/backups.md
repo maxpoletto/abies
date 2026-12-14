@@ -27,6 +27,12 @@ abies-prod-20260625T210000Z-scheduled.tar.gz
 abies-prod-20260625T210000Z-predeploy.tar.gz
 ```
 
+In a local checkout, the default archive directory is `backup/` next to
+`manage.py`. Both the web process and `bin/backup` respect `ABIES_BACKUP_DIR`.
+Both need the same `ABIES_INSTANCE` and `DJANGO_SECRET_KEY` for cloud copies.
+The [security guide](security.md#microsoft-365-backups) describes where
+the connection settings and receipts live.
+
 Each archive contains:
 
 ```text
@@ -149,103 +155,164 @@ compressed and under the same retention policy as scheduled backups.
 
 ## Retention
 
-After every successful backup, `bin/backup` prunes archives for the same
-instance using this filename-based policy:
+After a successful backup, Abies thins local archives of the same instance.
+It uses UTC times in archive names. Copying an archive or changing its
+filesystem timestamp has no effect on its age.
 
-- keep all backups less than 7 days old;
-- after 7 days, keep only Saturday backups;
-- after 183 days, keep only Saturday backups whose ISO week number is divisible
-  by 4.
+| Age | Copies on the server |
+| --- | --- |
+| Under 7 days | All snapshots, including pre-deploy backups |
+| 7 to under 31 days | One per week, ending on Saturday |
+| 31 to under 365 days | One per calendar month |
+| 365 days or more | None |
 
-The rule uses the UTC timestamp embedded in the archive name, not file mtime.
-That keeps thinning stable after rsync, restore tests, and OneDrive syncs.
+The latest scheduled backup in a period wins. If Saturday was missed,
+Friday's backup can fill that week. A period with only unscheduled copies
+keeps the latest one. Overlapping periods share a file where possible.
+The policy bounds the history window. Actual disk use depends on archive
+size and the number of deployments in the last seven days.
 
-To run pruning without creating a new archive:
-
-```sh
-docker exec abies-prod bin/backup --instance prod --prune-only
-```
+`--prune-only` applies this policy without creating or uploading an archive.
+`--no-prune` skips both maintenance steps. Both switches are intended for
+maintenance tools.
 
 ## Scheduling
 
-Schedule backups from the host, not from cron inside the application container.
-That keeps the container single-purpose, lets the host scheduler track failures
-and missed runs, and keeps off-host mirror credentials outside the Abies runtime
-environment.
-
-The scheduler should run the backup command inside the running container:
+A host timer runs the following command nightly inside the running container.
 
 ```sh
-docker exec abies-<instance> bin/backup --instance <instance>
+docker exec abies-prod bin/backup --instance prod
 ```
 
-For production, run it nightly. If the host also mirrors backups off-site,
-mirror the already-thinned backup directory after `bin/backup`
-returns successfully:
+The same command works for dev with both names changed to dev.
+`make backup-prod` and `make backup-dev` also count as scheduled runs.
+The UTC date determines whether a run falls on Saturday. Deployments
+create local snapshots without waiting for Microsoft 365.
 
-```sh
-rclone sync --checksum --create-empty-src-dirs \
-  /var/backups/abies-<instance> <remote>:<path>
-```
+The timer should report a nonzero exit status. A Microsoft failure leaves
+the completed local archive available. The next scheduled run retries
+eligible files that still exist locally. Local expiry continues during an
+outage, so a prolonged outage can leave gaps in remote history.
 
-Use the same shape for dev only if dev data matters enough to back up.
+## OneDrive and SharePoint
 
-## OneDrive Mirror
+**Impostazioni → Backup** is available to administrators. A Microsoft 365
+administrator grants the backup application access once. The Abies
+administrator can then test the destination, save or rotate credentials,
+change the schedule and disconnect from the browser. Microsoft 365 work
+accounts support this unattended setup.
 
-Use `rclone` on the VM host for OneDrive. Keep Microsoft OAuth credentials in
-host-owned backup configuration, not in Abies compose env files and not in the
-container.
+Use a private library or folder for one installation. Each archive contains
+the database and other sensitive records. Abies sends the compressed archive
+over HTTPS without an additional encryption layer. Restrict access to the
+destination and consider Microsoft 365 retention controls. The application
+has write permission, so a compromise of the application or its secret can
+affect the remote files.
 
-There are two workable credential models:
+Keep the destination separate from any directory managed by a mirror.
+In particular, [rclone sync](https://rclone.org/commands/rclone_sync/)
+can propagate local expiry to the remote folder. A timer for this setup
+runs only the backup command above.
 
-- interactive user OAuth: configure an rclone remote once as the host user that
-  runs the mirror, then let rclone store and refresh its token;
-- non-interactive service credentials: configure the rclone remote entirely
-  through `RCLONE_CONFIG_*` environment variables loaded by the host scheduler.
+### SharePoint library
 
-The non-interactive model needs an Entra app registration with Microsoft Graph
-application permissions for the target drive. Rclone reads environment-backed
-remote configuration as `RCLONE_CONFIG_<REMOTE>_<OPTION>`, where `<REMOTE>` is
-the uppercased remote name. For a mirror destination such as:
+1. Create a private document library and, optionally, a subfolder such as
+   `Abies/Prod`. Register a dedicated single-tenant application in Microsoft
+   Entra. Record its **Directory (tenant) ID** and **Application (client) ID**.
+   Under **Certificates & secrets**, create a client secret, save its **value**
+   securely and record its expiry. This application uses the
+   [client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow).
+   It needs no redirect URI. The application used for Abies login is separate.
+2. Under **API permissions**, add the Microsoft Graph **application**
+   permission `Lists.SelectedOperations.Selected` and grant administrator
+   consent. [Selected permissions](https://learn.microsoft.com/en-us/graph/permissions-selected-overview)
+   require a separate grant for the intended library.
+3. Sign into [Graph Explorer](https://developer.microsoft.com/graph/graph-explorer)
+   with an account authorized to administer the library. Use Microsoft
+   Graph v1.0, substituting the site's hostname and path. Take the site
+   `id` from the first response and find the intended library by its
+   `webUrl` in the second response.
 
-```text
-onedrive:forestry/backups
-```
+   ```text
+   GET /sites/example.sharepoint.com:/sites/Forestry
+   GET /sites/{site-id}/drives?$select=id,name,webUrl,sharepointIds
+   ```
 
-the remote name is `onedrive`, so the variables are:
+   The library's `id` is the **Drive ID** used in Abies. Its
+   `sharepointIds.listId` is the **list ID** used in the access grant.
+   [Site by path](https://learn.microsoft.com/en-us/graph/api/site-getbypath?view=graph-rest-1.0)
+   · [Document libraries](https://learn.microsoft.com/en-us/graph/api/drive-list?view=graph-rest-1.0)
+4. Grant the **backup application** write access to the chosen library.
+   The administrator performing this one-time operation needs sufficient
+   delegated permissions in Graph Explorer. Use the application ID from
+   step 1 in the [library permission request](https://learn.microsoft.com/en-us/graph/api/list-post-permissions?view=graph-rest-1.0).
 
-```env
-RCLONE_CONFIG_ONEDRIVE_TYPE=onedrive
-RCLONE_CONFIG_ONEDRIVE_CLIENT_ID=<entra-app-client-id>
-RCLONE_CONFIG_ONEDRIVE_CLIENT_SECRET=<entra-app-client-secret>
-RCLONE_CONFIG_ONEDRIVE_CLIENT_CREDENTIALS=true
-RCLONE_CONFIG_ONEDRIVE_TENANT=<tenant-id-or-domain>
-RCLONE_CONFIG_ONEDRIVE_DRIVE_ID=<target-drive-id>
-RCLONE_CONFIG_ONEDRIVE_DRIVE_TYPE=business
-```
+   ```text
+   POST /sites/{site-id}/lists/{list-id}/permissions
+   ```
 
-Expected values:
+   ```json
+   {
+     "roles": ["write"],
+     "grantedToV2": {
+       "application": {"id": "<application-client-id>", "displayName": "Abies Backup"}
+     }
+   }
+   ```
 
-- `CLIENT_ID`: the Entra application/client ID for the app registration;
-- `CLIENT_SECRET`: a client secret for that app registration;
-- `CLIENT_CREDENTIALS`: `true`, so rclone uses the service credential flow;
-- `TENANT`: the Entra tenant ID or tenant domain;
-- `DRIVE_ID`: the OneDrive/SharePoint drive ID to mirror into;
-- `DRIVE_TYPE`: usually `business` for Microsoft 365/SharePoint storage.
+5. In **Impostazioni → Backup → Configurazione OneDrive e SharePoint**,
+   enter the tenant ID, application ID, secret value and Drive ID. Choose
+   **Raccolta SharePoint o unità OneDrive**. Enter the existing folder path
+   relative to the library, or leave the path empty for the library root.
+   For example, `Abies/Prod` uses two folder names with no hostname or
+   library prefix.
 
-If the remote name changes, replace `ONEDRIVE` in the variable names with the
-uppercased remote name. For reference, rclone documents remote config through
-environment variables as `RCLONE_CONFIG_<REMOTE>_<OPTION>`, and the OneDrive
-backend documents the `client_credentials`, `tenant`, `drive_id`, and
-`drive_type` options:
+### OneDrive for work
 
-- https://rclone.org/docs/#config-file
-- https://rclone.org/onedrive/#client-credentials
+For a dedicated [application folder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder),
+use the Microsoft Graph application permission `Files.ReadWrite.AppFolder`
+with administrator consent. The drive owner can get the Drive ID in Graph
+Explorer with `GET /me/drive?$select=id`. Choose **Cartella dell’applicazione**
+in Abies. Leave the path empty to use the application folder itself.
+Microsoft creates that folder on first access. Optional subfolders must
+already exist.
 
-If the mirror fails, the host scheduler should report a failure while leaving
-the local backup archive on disk.
+### Testing and operating the connection
 
-## Restore Sketch
+**Verifica** signs in, locates the folder, opens an upload session for
+a unique test filename and cancels the session without publishing a file.
+**Salva** repeats the check before replacing the working configuration.
+An empty secret field reuses the saved secret for the same tenant and
+application. **Scollega** removes the local configuration and tracking
+information. Administrators can separately revoke the application grant
+or retire its secret in Entra.
+
+**Ogni notte** copies each new scheduled backup. **Ogni sabato** copies
+Saturday's scheduled backup. Enabling a destination or changing frequency
+starts from that point. Older archives are not backfilled. Rotating a
+secret for the same destination preserves tracking information.
+
+Abies uploads files in [10 MiB chunks](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0).
+It streams the completed file back once to verify its SHA-256 checksum.
+This costs one upload and one download per new file. Microsoft Graph's
+[hash metadata](https://learn.microsoft.com/en-us/graph/api/resources/hashes?view=graph-rest-1.0)
+does not supply SHA-256. If a transfer was interrupted after publication,
+the next run verifies the existing file. A conflicting file is never
+overwritten.
+
+The table combines the current local inventory with the last successful
+remote listing. **Inviati** counts completed transfers to the configured
+destination. **Presenti** counts matching files seen on the last check.
+**Verificati** counts files with a successful checksum check whose remote
+identity, size and version still match. Files removed by the owner disappear
+from the listing at the next check. Abies neither deletes remote backups
+nor recreates a completed transfer after removal.
+
+Before relying on a destination, check that a scheduled upload succeeds.
+Download one verified archive through Microsoft 365 and exercise the restore
+procedure below in an isolated directory. Repeat after significant changes.
+
+## Restore
 
 To inspect or stage a restore from an archive:
 
@@ -264,13 +331,15 @@ database contains photo metadata. Validation happens in a private staging
 directory before the destination is exposed. A failure leaves the requested
 destination absent/empty.
 
-For a full restore, stop the instance, preserve the current data directory, run
-`bin/backup --restore` into a temporary directory, copy the restored
-`db.sqlite3` into `/var/lib/abies-prod/data/db.sqlite3`, restore
-`observation-media` and `ipso-inbox` from the same archive, fix ownership to
-`abies:abies`, and start the container. Remove stale SQLite WAL/SHM files while
-the instance is stopped. Check observation details, open the restored photos,
-and verify pending inbox operations as part of the recovery drill. The archive
+For a full restore, stop the instance and preserve the current data directory.
+Run `bin/backup --restore` into a temporary directory. Copy the restored
+`db.sqlite3` into `/var/lib/abies-prod/data/db.sqlite3`. Restore
+`observation-media`, `ipso-inbox`, `terrain/sources` and `terrain/datasets`
+from the same archive. Remove stale SQLite WAL/SHM files while the instance
+is stopped. Fix ownership to `abies:abies` and start the container. On a new
+host, reconnect the cloud destination in Settings. Check observation details,
+open the restored photos and verify pending inbox operations as part of
+the recovery drill. The archive
 validation establishes photo-reference integrity; an operational restore drill
 also checks the rest of the application and off-host recovery availability.
 

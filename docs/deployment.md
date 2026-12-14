@@ -234,9 +234,17 @@ Adjust names and ports as needed.
 
    `bin/deploy` creates a compressed pre-deploy backup before migrations. For
    nightly backups, install a host-level systemd timer that runs
-   `docker exec abies-prod bin/backup --instance prod`. An optional off-host
-   mirror can follow a successful backup. See [the backup guide](backups.md)
-   for scheduling, retention, and restore instructions.
+   `docker exec abies-prod bin/backup --instance prod`. Administrators can enable
+   optional OneDrive or SharePoint copies in **Impostazioni → Backup**.
+   See [the backup guide](backups.md) for scheduling, retention and restore
+   instructions.
+
+   **Before deploying to an existing instance**, check the [local retention
+   windows](backups.md#retention). The pre-deploy job uses the incoming image
+   and prunes existing archives immediately after a successful snapshot.
+   Move archives needed for longer retention outside the managed directory
+   first. Check the host timer for any mirror that propagates local deletions
+   to the cloud.
 
 10. Enroll Ipso devices if operators will use the app.
 

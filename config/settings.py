@@ -29,6 +29,7 @@ ABIES_VERSION = (
 # Data lives outside the Django project tree in production (Docker mount).
 # In dev, it sits at BASE_DIR / 'data'.
 DATA_DIR = BASE_DIR / 'data'
+BACKUP_DIR = Path(os.environ.get('ABIES_BACKUP_DIR', BASE_DIR / 'backup'))
 DIGEST_DIR = DATA_DIR / 'digests'
 GEO_DIR = DATA_DIR / 'geo'
 SATELLITE_DIR = Path(os.environ.get(

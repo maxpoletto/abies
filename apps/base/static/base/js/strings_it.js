@@ -771,7 +771,7 @@ export const CARTOGRAPHY_CLEAR = (region, n) => `Eliminare tutti i disegni di ${
 export const CARTOGRAPHY_FORGET = name => `Eliminare il rilievo originale «${name}»?`;
 export const CARTOGRAPHY_DRAG = 'Trascina i vertici e salva le modifiche.';
 export const CARTOGRAPHY_EMPTY_EDIT = 'Non ci sono più punti in questa modifica.';
-export const SATELLITE_SECRET_CONFIGURED = 'Segreto salvato';
+export const SECRET_CONFIGURED = 'Segreto salvato';
 export const SATELLITE_REMOVE_CONFIRM = 'Eliminare le credenziali Copernicus salvate?';
 export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una particella con confini pubblicati.';
 export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
@@ -838,3 +838,21 @@ export const CARTOGRAPHY_VERTEX_REQUIRED = 'Questo vertice serve a mantenere un 
 export const CARTOGRAPHY_PLACE_POLYGON = 'Aggiungi almeno tre vertici, poi tocca il primo per chiudere il poligono.';
 export const CARTOGRAPHY_FIRST_VERTEX = 'Primo vertice';
 export const CARTOGRAPHY_CLOSE_SKETCH = 'Chiudi il poligono';
+
+// Backup
+export const BACKUP = {
+  date: 'Data e ora (UTC)', local: 'Server', remote: 'OneDrive', verified: 'Verificato',
+  scheduled: 'Programmato', predeploy: 'Prima del rilascio', other: 'Altro',
+  units: ['B', 'KiB', 'MiB', 'GiB', 'TiB'],
+  empty: 'Nessun backup sul server.',
+  overdue: 'Nessun backup programmato sul server nelle ultime 36 ore.',
+  summary: (count, size, latest) => `Backup sul server: ${count} (${size}) · Ultimo backup: ${latest} UTC`,
+  disconnected: 'Copia su OneDrive non attiva.',
+  pending: 'In attesa del primo controllo.',
+  weekly: 'Ogni sabato', nightly: 'Ogni notte',
+  cloud: (frequency, sent, available, verified) =>
+    `OneDrive · ${frequency} · Inviati: ${sent} · Presenti: ${available} · Verificati: ${verified}`,
+  checked: date => `Ultimo controllo: ${date} UTC`,
+  disconnect: 'Scollega',
+  confirm: 'Scollegare OneDrive? I backup sul server continueranno. Le copie già inviate resteranno su OneDrive.',
+};

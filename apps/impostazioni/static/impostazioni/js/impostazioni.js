@@ -5,6 +5,7 @@
  * Tables load when their section opens. Switching panels preserves form and table state.
  */
 
+import { wireBackups } from './backups.js';
 import { CartographyEditor } from './cartography.js';
 import { fetchJSON, postJSON } from '../../base/js/api.js';
 import * as cache from '../../base/js/cache.js';
@@ -195,6 +196,7 @@ export function onQueryChange(params = {}) {
     return;
   }
   for (const panel of panels) panel.hidden = panel !== active;
+  if (active?.id === 'settings-backup') sections.backup ??= wireBackups(active);
   if (active?.id === 'settings-cartografia') {
     cartography ??= new CartographyEditor(active);
     cartography.open(params);
@@ -269,7 +271,7 @@ function wireSatelliteCredentials(root) {
     version = data.version;
     clientId.value = data.client_id;
     secret.value = '';
-    secret.placeholder = data.configured ? S.SATELLITE_SECRET_CONFIGURED : '';
+    secret.placeholder = data.configured ? S.SECRET_CONFIGURED : '';
     remove.disabled = !data.client_id;
   }
 

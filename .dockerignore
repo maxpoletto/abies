@@ -11,6 +11,7 @@
 
 # Local runtime state / secrets (bind-mounted or supplied in production)
 data/
+backup/
 staticfiles/
 compose/.env*
 .env.satellite

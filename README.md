@@ -54,7 +54,7 @@ For a fresh instance with an optional parcel map, follow [INSTALL.md](INSTALL.md
 - [docs/bootstrap.md](docs/bootstrap.md): canonical CSV bundle and bootstrap
   contract.
 - [docs/backups.md](docs/backups.md): SQLite/Ipso backup, retention, scheduling,
-  OneDrive mirroring, and restore notes.
+  OneDrive and SharePoint copies, and restore notes.
 - [docs/database.md](docs/database.md): relational model and invariants.
 - [docs/security.md](docs/security.md): roles, authentication, OAuth, CSP,
   audit, and Ipso security model.

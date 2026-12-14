@@ -1259,3 +1259,23 @@ CARTOGRAPHY_PARCEL_OUTLINE_REQUIRED = 'Questa particella è in uso e deve conser
 CARTOGRAPHY_CONFIRM_RENAME = 'Conferma il cambio di nome della particella.'
 CARTOGRAPHY_BOUNDARY_OVERLAPS = 'Il nuovo confine si sovrappone a un altro poligono'
 CARTOGRAPHY_VERTEX_REQUIRED = 'Questo vertice serve a mantenere un contorno valido o un confine condiviso.'
+
+# Backup and OneDrive
+BACKUP_SETTINGS_INVALID = 'Controlla i dati di Microsoft 365 e il percorso della cartella.'
+BACKUP_TEST_OK = 'Connessione riuscita. Abies può scrivere nella cartella.'
+BACKUP_SAVED = 'Configurazione salvata. Il prossimo backup notturno aggiornerà OneDrive.'
+BACKUP_DISCONNECTED = 'OneDrive scollegato. Le copie su OneDrive restano disponibili.'
+BACKUP_ERRORS = {
+    'authorization': 'Accesso a Microsoft 365 non riuscito. Controlla il tenant, l’applicazione e la scadenza della chiave.',
+    'permission': 'L’applicazione non ha i permessi necessari per la cartella. Controlla le autorizzazioni Microsoft Graph.',
+    'folder': 'Cartella non trovata. Controlla l’identificativo dell’unità e il percorso.',
+    'throttled': 'Microsoft 365 ha limitato le richieste. Riprova più tardi.',
+    'quota': 'Spazio insufficiente su OneDrive.',
+    'network': 'Connessione a Microsoft 365 non riuscita. Riprova più tardi.',
+    'protocol': 'Risposta di Microsoft 365 non valida. Controlla la configurazione.',
+    'verification': 'La copia su OneDrive non corrisponde al backup locale. Controlla i file nella cartella.',
+    'key': 'Impossibile leggere le credenziali salvate. Inseriscile di nuovo.',
+    'stale': 'La configurazione è cambiata. Aggiorna la pagina.',
+    'busy': 'Backup in corso. Riprova al termine.',
+    'storage': 'Impossibile leggere o scrivere i dati dei backup sul server.',
+}

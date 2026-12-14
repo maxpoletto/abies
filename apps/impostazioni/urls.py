@@ -3,10 +3,12 @@
 from django.urls import path
 
 from apps.impostazioni import views
+from apps.impostazioni import backups
 from apps.impostazioni import cartography, cartography_leases, equation_imports, regions, satellite_credentials, terrain, terrain_imports
 from config.constants import DATA_ID_ECLASSES, DATA_ID_ROAD_TYPES, IPSO_REF_OBSERVATION_CATEGORIES
 
 urlpatterns = [
+    path('backup/', backups.backups),
     path('terrain/areas/', terrain.areas),
     path('terrain/imports/', terrain_imports.create),
     path('terrain/imports/<uuid:import_id>/', terrain_imports.details),

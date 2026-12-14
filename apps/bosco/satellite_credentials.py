@@ -1,20 +1,14 @@
 """Encrypt the Copernicus secret with the installation's Django key."""
-from base64 import urlsafe_b64encode
-
-from cryptography.fernet import Fernet, InvalidToken
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.fernet import InvalidToken
 from django.conf import settings
-from django.utils.encoding import force_bytes
 from django.views.decorators.debug import sensitive_variables
 
 from apps.base.models import SatelliteCredentials
+from apps.base.secrets import installation_cipher
 
 
 def _cipher():
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
-               info=b'abies/copernicus-credentials/v1').derive(force_bytes(settings.SECRET_KEY))
-    return Fernet(urlsafe_b64encode(key))
+    return installation_cipher(settings.SECRET_KEY, b'abies/copernicus-credentials/v1')
 
 
 @sensitive_variables()

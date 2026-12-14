@@ -11,6 +11,7 @@ vendor/node_modules/
 
 # Django
 /data/
+/backup/
 staticfiles/
 apps/base/static/base/img/brand-logo.png
 apps/base/static/base/img/brand-favicon.gif

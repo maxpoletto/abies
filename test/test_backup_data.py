@@ -134,34 +134,36 @@ def test_restore_rejects_unsafe_archive_member(tmp_path):
     assert not (tmp_path / 'evil').exists()
 
 
-def test_prune_keeps_recent_saturdays_and_every_fourth_old_saturday(tmp_path):
+def test_prune_keeps_daily_weekly_monthly_and_expires_at_one_year(tmp_path):
     backup_dir = tmp_path / 'backup'
     backup_dir.mkdir()
-    now = datetime(2026, 6, 25, 21, 0, tzinfo=timezone.utc)
-
-    recent = now - timedelta(days=2)
-    old_weekday = now - timedelta(days=20)
-    old_saturday = _previous_saturday(now - timedelta(days=20))
-    very_old_keep = _previous_saturday_with_iso_week(now - timedelta(days=220), 0)
-    very_old_prune = _previous_saturday_with_iso_week(now - timedelta(days=220), 1)
-
-    for dt in [recent, old_weekday, old_saturday, very_old_keep, very_old_prune]:
-        _touch_archive(backup_dir, 'prod', dt)
-    other_instance = _touch_archive(backup_dir, 'dev', old_weekday)
-
-    _run(
-        '--backup-dir', str(backup_dir),
-        '--instance', 'prod',
-        '--now', '20260625T210000Z',
-        '--prune-only',
-    )
-
-    assert _archive_path(backup_dir, 'prod', recent).exists()
-    assert not _archive_path(backup_dir, 'prod', old_weekday).exists()
-    assert _archive_path(backup_dir, 'prod', old_saturday).exists()
-    assert _archive_path(backup_dir, 'prod', very_old_keep).exists()
-    assert not _archive_path(backup_dir, 'prod', very_old_prune).exists()
+    now = datetime(2026, 12, 14, 21, 0, tzinfo=timezone.utc)
+    keep = ('20261213', '20261212', '20261211', '20261210', '20261209', '20261208',
+            '20261205', '20261128', '20261121', '20261114',
+            '20261031', '20260926', '20260131', '20251227')
+    prune = ('20261204', '20261127', '20261107', '20261024', '20260117', '20251214', '20240101')
+    for day in keep + prune:
+        _touch_archive(backup_dir, 'prod', datetime.strptime(day, '%Y%m%d').replace(hour=21))
+    other_instance = _touch_archive(backup_dir, 'dev', now - timedelta(days=900))
+    _run('--data-dir', str(tmp_path / 'data'), '--backup-dir', str(backup_dir),
+         '--instance', 'prod', '--now', '20261214T210000Z', '--prune-only')
+    assert {p.name.split('-')[2][:8] for p in backup_dir.glob('abies-prod-*')} == set(keep)
     assert other_instance.exists()
+
+
+def test_retention_with_missed_saturday_and_repeated_pruning(tmp_path):
+    from apps.base.backups import iter_backup_archives, prune_backups
+    start = datetime(2025, 10, 1, 21, tzinfo=timezone.utc)
+    for day in range(440):
+        now = start + timedelta(days=day)
+        if now.weekday() != 5:
+            _touch_archive(tmp_path, 'prod', now)
+        prune_backups(iter_backup_archives(tmp_path, 'prod'), now)
+    kept = iter_backup_archives(tmp_path, 'prod')
+    assert all(now - a.created_at < timedelta(days=365) for a in kept)
+    assert len(kept) <= 24
+    assert {a.created_at.month for a in kept} == set(range(1, 13))
+    assert any(a.created_at.weekday() == 4 and (now - a.created_at).days > 7 for a in kept)
 
 
 def _touch_archive(backup_dir, instance, dt):
@@ -174,15 +176,10 @@ def _archive_path(backup_dir, instance, dt):
     return backup_dir / f'abies-{instance}-{dt:%Y%m%dT%H%M%SZ}-scheduled.tar.gz'
 
 
-def _previous_saturday(dt):
-    while dt.weekday() != 5:
-        dt -= timedelta(days=1)
-    return dt
-
-
-def _previous_saturday_with_iso_week(dt, modulo):
-    while True:
-        dt = _previous_saturday(dt)
-        if dt.isocalendar().week % 4 == modulo:
-            return dt
-        dt -= timedelta(days=1)
+def test_missing_database_does_not_expire_last_recovery_copy(tmp_path):
+    backup_dir = tmp_path / 'backup'
+    backup_dir.mkdir()
+    last = _touch_archive(backup_dir, 'prod', datetime(2020, 6, 13, tzinfo=timezone.utc))
+    _run('--data-dir', str(tmp_path / 'empty'), '--backup-dir', str(backup_dir),
+         '--instance', 'prod', '--reason', 'predeploy', '--allow-missing')
+    assert last.exists()

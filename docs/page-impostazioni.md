@@ -1,14 +1,15 @@
 # Settings page ("Impostazioni")
 
-The default URL is `/impostazioni`. Writers and admins see three local
-navigation links below the header on desktop and mobile. Each tab uses the
-full content width.
+The default URL is `/impostazioni`. Writers see three local navigation links
+below the header on desktop and mobile. Administrators also see Backup.
+Each tab uses the full content width.
 
 | Tab | URL | Sections in display order |
 | --- | --- | --- |
 | Generali | `/impostazioni` | Password, Utenti, Pagina iniziale, Credenziali API satellitare |
 | Dati di base | `/impostazioni?scheda=dati-di-base` | Categorie di osservazioni, Tipi di viabilità and Classi economiche, then Specie, Parametri dendrometrici and Classi diametriche, then Mezzi |
 | Cartografia | `/impostazioni?scheda=cartografia` | Region map, Ipso drawings and road publication |
+| Backup | `/impostazioni?scheda=backup` | Local and remote counts, Microsoft 365 configuration and archive inventory |
 
 Readers enter Generali directly. An unavailable or unknown tab returns to
 the default URL. Switching tabs adds a history entry and preserves open
@@ -18,6 +19,20 @@ The **Generali** footer shows the software version to every signed-in user.
 
 The plan used for projected production and the cutting calendar is selected
 directly in [Bosco > Caratteristiche](page-bosco.md#mode-panels).
+
+## Backup
+
+The administrator sees the local archive count, disk use and latest timestamp.
+A warning appears when archives exist but no scheduled copy is less than
+36 hours old. Pre-deploy snapshots do not reset the warning. The table shows
+one row per archive with UTC time, reason, local and remote sizes, and the
+result of remote verification. A dash indicates an absent copy.
+
+The tab reads the local inventory and the most recent Microsoft 365 report
+from `/api/impostazioni/backup/`. Opening it does not contact Microsoft.
+**Configurazione OneDrive e SharePoint** contains the connection test,
+schedule and credentials. **Scollega** stops future transfers and leaves
+remote copies intact. [Setup and retention](backups.md#onedrive-and-sharepoint)
 
 ## Cartografia
 

@@ -63,6 +63,28 @@ migrations and the `SocialToken.app` foreign key. They are not a supported
 configuration mechanism. No table-removal migration is needed. User identity
 links (`SocialAccount`) and token cleanup keep their normal allauth schema.
 
+### Microsoft 365 backups
+
+Only administrators can access the backup inventory or manage the
+[Microsoft 365 destination](backups.md#onedrive-and-sharepoint). The site
+administrator can direct future backups containing all application data to
+that destination. Access to this role and the destination requires the same
+care as access to the database. The web API returns neither archives nor
+the application secret. Changes require a CSRF-protected, versioned POST.
+
+The installation stores its configuration and transfer receipts under
+`data/.backup/<instance>/`, outside the backup archives and database mirrors.
+The credential payload is encrypted with Fernet using an instance-specific
+HKDF key derived from `DJANGO_SECRET_KEY`. This protects a copy of the file
+without the key. A compromised web process can read both. Changing the key
+requires entering the secret again in **Impostazioni → Backup**.
+
+The backup application uses its own application permissions and never uses
+an Abies user's sign-in token. Microsoft Graph access tokens live in memory.
+The transfer uses preauthenticated URLs without forwarding Graph credentials.
+The compressed archives themselves are sensitive even without these
+credentials. Restrict access to the host backup mount and the remote library.
+
 ### Ipso-Abies integration
 
 The Abies-served Ipso PWA uses a shared bearer secret for unauthenticated

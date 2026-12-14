@@ -11,6 +11,9 @@ S (string constants) provided by the shell's render context.
       <a href="/impostazioni" aria-controls="settings-generali">Generali</a>
       <a href="/impostazioni?scheda=dati-di-base" aria-controls="settings-dati-di-base">Dati di base</a>
       <a href="/impostazioni?scheda=cartografia" aria-controls="settings-cartografia">Cartografia</a>
+      {% if user.role == ROLE_ADMIN %}
+        <a href="/impostazioni?scheda=backup" aria-controls="settings-backup">Backup</a>
+      {% endif %}
     </nav>
   {% endif %}
 
@@ -76,7 +79,7 @@ S (string constants) provided by the shell's render context.
         {% include "base/_partials/_collapsible_header.html" with section="" title=S.SATELLITE_CREDENTIALS %}
         <div class="collapsible-body">
           <form autocomplete="off">
-            <fieldset class="satellite-credential-fields" disabled>
+            <fieldset class="settings-credential-fields" disabled>
               <div class="form-group">
                 <label for="satellite-client-id">{{ S.SATELLITE_CLIENT_ID }}</label>
                 <input type="text" id="satellite-client-id" name="client_id" maxlength="255" required>
@@ -110,6 +113,10 @@ S (string constants) provided by the shell's render context.
         <i>Scientific Data</i> 13, 537 (2026). <a href="https://doi.org/10.1038/s41597-026-06765-8" target="_blank" rel="noopener">10.1038/s41597-026-06765-8</a>.</p>
     </footer>
   </div>
+
+  {% if user.role == ROLE_ADMIN %}
+    {% include "impostazioni/_backup.html" %}
+  {% endif %}
 
   {% if user.can_modify %}
     <div id="settings-dati-di-base" class="settings-forms" data-settings-panel hidden>

@@ -1,0 +1,63 @@
+<div id="settings-backup" class="settings-forms" data-settings-panel hidden>
+  <p class="mt-1" data-field="summary"></p>
+  <p data-field="cloud"></p>
+  <p class="text-error" role="alert"></p>
+
+  {% include "base/_partials/_collapsible_header.html" with section="" title="Configurazione OneDrive e SharePoint" %}
+  <div class="collapsible-body">
+    <form class="form-card" autocomplete="off">
+      <fieldset class="settings-credential-fields" disabled>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="backup-tenant">Tenant Microsoft 365 (ID o dominio)</label>
+            <input id="backup-tenant" name="tenant" type="text" required>
+          </div>
+          <div class="form-group">
+            <label for="backup-client">ID applicazione</label>
+            <input id="backup-client" name="client_id" type="text" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="backup-secret">Chiave segreta dell’applicazione</label>
+          <input id="backup-secret" name="client_secret" type="password" autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label for="backup-drive">ID unità OneDrive o raccolta SharePoint (Drive ID)</label>
+          <input id="backup-drive" name="drive_id" type="text" required maxlength="255">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="backup-root">Destinazione</label>
+            <select id="backup-root" name="root">
+              <option value="drive">Raccolta SharePoint o unità OneDrive</option>
+              <option value="app">Cartella dell’applicazione</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="backup-path">Percorso della cartella (facoltativo)</label>
+            <input id="backup-path" name="path" type="text" maxlength="400" placeholder="Abies/Backup">
+            <small>Indica una cartella già esistente.</small>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="backup-frequency">Backup da copiare</label>
+          <select id="backup-frequency" name="frequency">
+            <option value="weekly">Ogni sabato</option>
+            <option value="nightly">Ogni notte</option>
+          </select>
+        </div>
+        <p class="settings-summary">Abies copia i nuovi backup programmati. Puoi eliminare le copie direttamente su OneDrive o SharePoint.</p>
+        <div class="form-actions">
+          <button type="button" name="test" class="btn">Verifica</button>
+          <button type="submit" class="btn btn-save">{{ S.SAVE }}</button>
+          <button type="button" name="disconnect" class="btn btn-delete" hidden>Scollega</button>
+        </div>
+      </fieldset>
+      <p class="mt-1" role="status"></p>
+    </form>
+  </div>
+  <p class="mt-1 settings-summary">
+    Il server conserva tutti i backup per 7 giorni, poi uno a settimana fino a 31 giorni e uno al mese fino a 365 giorni.
+  </p>
+  <div data-target="backups"></div>
+</div>

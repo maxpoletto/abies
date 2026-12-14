@@ -17,28 +17,16 @@ import sqlite3
 import sys
 import tarfile
 import tempfile
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+BASE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE_DIR))
 from apps.base.runtime_snapshot import runtime_snapshot_lock
 from apps.base import terrain_backup
-
-RECENT_RETENTION = timedelta(days=7)
-FOUR_WEEKLY_RETENTION = timedelta(days=183)
-BACKUP_RE = re.compile(
-    r'^abies-(?P<instance>[A-Za-z0-9_.-]+)-'
-    r'(?P<ts>\d{8}T\d{6}Z)'
-    r'(?:-(?P<reason>[A-Za-z0-9_.-]+))?\.tar\.gz$'
+from apps.base.backups import (
+    MONTHLY_RETENTION, RECENT_RETENTION, WEEKLY_RETENTION, isoformat_z,
 )
-
-
-@dataclass(frozen=True)
-class BackupArchive:
-    path: Path
-    instance: str
-    created_at: datetime
 
 
 def main() -> int:
@@ -61,42 +49,38 @@ def main() -> int:
 
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.prune_only:
-        deleted = prune_backups(backup_dir, instance, now)
-        print(f'Pruned {deleted} backup(s).')
-        return 0
-
     db_path = data_dir / 'db.sqlite3'
-    if not db_path.is_file():
-        if args.allow_missing:
+    scheduled = False
+    if not args.prune_only:
+        if db_path.is_file():
+            archive = create_backup(
+                data_dir=data_dir, backup_dir=backup_dir, instance=instance, reason=reason,
+                now=now, include_ipso_inbox=args.include_ipso_inbox,
+            )
+            print(f'Wrote {archive}')
+            scheduled = reason == 'scheduled'
+        elif args.allow_missing:
             print(f'No SQLite database found at {db_path}; skipping backup.')
-            if args.prune:
-                deleted = prune_backups(backup_dir, instance, now)
-                print(f'Pruned {deleted} backup(s).')
             return 0
-        raise SystemExit(f'error: SQLite database not found: {db_path}')
+        else:
+            raise SystemExit(f'error: SQLite database not found: {db_path}')
 
-    archive = create_backup(
-        data_dir=data_dir,
-        backup_dir=backup_dir,
-        instance=instance,
-        reason=reason,
-        now=now,
-        include_ipso_inbox=args.include_ipso_inbox,
-    )
-    print(f'Wrote {archive}')
-
-    if args.prune:
-        deleted = prune_backups(backup_dir, instance, now)
+    if args.prune_only or args.prune:
+        # Recovery must also work from a checkout with only the standard library.
+        from apps.base.backup_cloud import BackupStore, DriveError, maintain
+        store = BackupStore(data_dir, instance, os.environ.get('DJANGO_SECRET_KEY', '').strip())
+        try:
+            deleted = maintain(store, backup_dir, now, scheduled=scheduled)
+        except DriveError as exc:
+            raise SystemExit(f'Backup maintenance failed ({exc}). Check Settings > Backup.') from None
         print(f'Pruned {deleted} backup(s).')
-
     return 0
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Create an Abies runtime backup.')
-    parser.add_argument('--data-dir', type=Path, default=Path('/app/data'))
-    parser.add_argument('--backup-dir', type=Path, default=Path('/app/backup'))
+    parser.add_argument('--data-dir', type=Path, default=BASE_DIR / 'data')
+    parser.add_argument('--backup-dir', type=Path, default=Path(os.environ.get('ABIES_BACKUP_DIR', BASE_DIR / 'backup')))
     parser.add_argument(
         '--instance',
         default=os.environ.get('ABIES_INSTANCE', 'local'),
@@ -176,8 +160,8 @@ def create_backup(
             },
             'retention': {
                 'recent_days': RECENT_RETENTION.days,
-                'four_weekly_after_days': FOUR_WEEKLY_RETENTION.days,
-                'four_weekly_rule': 'keep Saturday backups whose ISO week is divisible by 4',
+                'weekly_days': WEEKLY_RETENTION.days,
+                'monthly_days': MONTHLY_RETENTION.days,
             },
         }
 
@@ -356,44 +340,6 @@ def validate_restore_member(member: tarfile.TarInfo) -> None:
     if name.startswith('terrain/sources/') or name.startswith('terrain/datasets/') or name in {'terrain/sources', 'terrain/datasets'}:
         return
     raise SystemExit(f'error: unexpected backup member: {member.name}')
-
-
-def prune_backups(backup_dir: Path, instance: str, now: datetime) -> int:
-    deleted = 0
-    for archive in iter_backup_archives(backup_dir, instance):
-        if should_keep(archive.created_at, now):
-            continue
-        archive.path.unlink()
-        deleted += 1
-    return deleted
-
-
-def iter_backup_archives(backup_dir: Path, instance: str) -> list[BackupArchive]:
-    archives: list[BackupArchive] = []
-    for path in backup_dir.glob('abies-*.tar.gz'):
-        match = BACKUP_RE.match(path.name)
-        if not match or match.group('instance') != instance:
-            continue
-        created_at = datetime.strptime(match.group('ts'), '%Y%m%dT%H%M%SZ').replace(
-            tzinfo=timezone.utc,
-        )
-        archives.append(BackupArchive(path=path, instance=instance, created_at=created_at))
-    return sorted(archives, key=lambda item: item.created_at)
-
-
-def should_keep(created_at: datetime, now: datetime) -> bool:
-    age = now - created_at
-    if age < RECENT_RETENTION:
-        return True
-    if created_at.weekday() != 5:  # Monday=0, Saturday=5.
-        return False
-    if age < FOUR_WEEKLY_RETENTION:
-        return True
-    return created_at.isocalendar().week % 4 == 0
-
-
-def isoformat_z(value: datetime) -> str:
-    return value.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
 
 
 if __name__ == '__main__':
