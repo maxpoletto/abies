@@ -36,9 +36,12 @@ function intParam(params, key) {
   return Number.isFinite(n) ? n : null;
 }
 
-function yearParam(params, key) {
-  const n = intParam(params, key);
-  return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null;
+function observationMonthParam(params, key, defaultMonth) {
+  const value = paramValue(params, key);
+  // A saved year-only link covers the entire year.
+  const match = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/.exec(value);
+  if (!match || Number(match[1]) < 1900 || Number(match[1]) > 2100) return null;
+  return `${match[1]}-${match[2] || defaultMonth}`;
 }
 
 export function parseCenter(raw) {
@@ -112,8 +115,8 @@ export function readBoscoParams(params, regionIds = []) {
     observationList: paramValue(params, 'ol') === '1',
     observationSearch: paramValue(params, 'of') || '',
     observationCategoryIds: parseOptionalIdList(paramValue(params, 'oc')),
-    observationYearFrom: yearParam(params, 'oy1'),
-    observationYearTo: yearParam(params, 'oy2'),
+    observationMonthFrom: observationMonthParam(params, 'oy1', '01'),
+    observationMonthTo: observationMonthParam(params, 'oy2', '12'),
     hasRegionParam: hasParam(params, 'c'),
   };
 }

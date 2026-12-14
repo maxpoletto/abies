@@ -19,9 +19,9 @@ def test_observation_list(live_server, client, writer_user, reader_user, road_ed
     parcel, _, _ = road_editor_data
     _pai_row(Tree.objects.create(species=species[0]), parcel, lat=38.005, lon=16.006)
     category = ObservationCategory.objects.create(name='Prova')
-    for i, name in enumerate(('Frana', 'Vento', 'Ramo'), 1):
-        obs = Observation.objects.create(region=parcel.region, date=f'2026-01-0{i}', operator='Luca',
-                                         text=name, lat=38.005, lon=16.002 if i == 1 else 16.008)
+    for name, date in [('Frana', '2025-12-31'), ('Vento', '2026-02-01'), ('Ramo', '2026-03-01')]:
+        obs = Observation.objects.create(region=parcel.region, date=date, operator='Luca',
+                                         text=name, lat=38.005, lon=16.002 if name == 'Frana' else 16.008)
         obs.categories.add(category)
     client.force_login(reader_user if reader else writer_user)
     result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'bosco-observations.cjs')],

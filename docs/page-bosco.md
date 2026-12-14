@@ -316,10 +316,10 @@ spacing increase to bound request size and processing time.
 
 - **Osservazioni**
 
-  **Stato**, the category checkboxes and the **Da** and **A** year selectors
-  filter the map and **Elenco** together. The category heading includes a
+  **Stato**, the category checkboxes and the **Da** and **A** month selectors
+  filter the map and **Tabella** together. The category heading includes a
   tri-state **Tutte** checkbox. The sidebar shows how many observations match.
-  **Elenco** opens the searchable table below the map or fills the workspace
+  **Tabella** opens the searchable table below the map or fills the workspace
   on a phone. The table and the map share a selection and action bar.
 
   Writers see a `+ Aggiungi` button. Clicking it opens the standard
@@ -529,9 +529,10 @@ Cross-mode summary:
 - Caratteristiche (`m=1`): `q=` metric id, `fa=` parcel-average satellite flag, `fc=` cadastral flag, `fh=` per-hectare harvest flag.
 - Evoluzione (`m=2`): `q=`, `d1=`/`d2=`, `fa=`, `fc=`, `fh=`.
 - PAI (`m=3`): `pp=` parcels list, `ps=` species list.
-- Osservazioni (`m=4`): `oc=` category list, `oy1=`/`oy2=` year range.
+- Osservazioni (`m=4`): `oc=` category list, `oy1=`/`oy2=` inclusive month
+  range (`YYYY-MM`). A year alone covers the full calendar year.
   `oa=archived|all` sets the status filter (default active). `ol=1` opens
-  the list. `of=`, `osc=` and `oso=` hold the search, sort column and order.
+  the table. `of=`, `osc=` and `oso=` hold the search, sort column and order.
 
 ### Cross-page links into Bosco
 

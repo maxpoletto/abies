@@ -65,7 +65,7 @@ export function observationTable(root, state, { details, edit, deleteUrl, highli
       [S.COL_STATE]: { hidden: state.observationStatus !== 'all', formatter: statusLabel },
     },
     labels: S.TABLE_LABELS, selectionHost,
-    toolbar: { export: null, actions: [{ label: S.BOSCO_CLOSE_LIST, onClick: close }] },
+    toolbar: { export: null, actions: [{ label: S.BOSCO_CLOSE_TABLE, onClick: close }] },
     onSearch: syncQuery, onSort: syncQuery, onSelectionChange: highlight,
     selectable: true, canModify: !!edit, selectionActions,
     onRowClick: id => (edit || details)(id),
@@ -82,11 +82,11 @@ export function observationTable(root, state, { details, edit, deleteUrl, highli
   // unless the scoped observations or the search actually changed.
   let source, candidates, lastSearch;
   return {
-    update(rows, filter, redraw) {
-      const changed = source !== rows;
+    update(observations, filter, redraw) {
+      const changed = source !== observations;
       if (changed) {
-        source = rows;
-        candidates = filter(rows);
+        source = observations;
+        candidates = filter(observations);
         table.setData(digest(candidates));
       }
       applyTableState(table, readTableState(new URLSearchParams(location.search), keys), defaultSort);

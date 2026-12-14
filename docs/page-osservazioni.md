@@ -119,11 +119,12 @@ leave staged data unchanged so the operator can retry or reject the upload.
 **Osservazioni** shows points assigned to the selected compresa. The
 **Stato** selector defaults to **Attive**. **Archiviate** shows the archive,
 and **Tutte** includes both states. Category counts reflect the selected
-status and year range. The category list includes active categories with
-zero matches. Years span the first through last observation in the compresa.
+status and month range. The category list includes active categories with
+zero matches. **Da** and **A** offer every month from the first observation
+in the compresa through the last. The filter includes both months in full.
 
-**Elenco** opens a sortable table under the map. On a phone the list takes
-the whole workspace and **Chiudi elenco** returns to the map. The table
+**Tabella** opens a sortable table under the map. On a phone it fills
+the workspace and **Chiudi tabella** returns to the map. The table
 shows category, date, operator and description, plus status in **Tutte**.
 It starts with the newest dates first, 15 rows per page. The search filters
 points across every page and stays active when the table is closed. The
@@ -139,7 +140,7 @@ date, operator, parcel when known, categories and photo count.
 
 With no selection, clicking a row opens the edit form for writers and
 **Dettagli** for readers. The action bar below the map stays available with
-the list closed. **Dettagli** and **Modifica** apply to one selected row.
+the table closed. **Dettagli** and **Modifica** apply to one selected row.
 Writers can archive active observations or restore archived ones. A mixed
 selection disables that action. **Elimina** lists the selected records for
 confirmation before deleting them and their photos.

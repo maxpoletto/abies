@@ -83,8 +83,8 @@ assertEqual(state.paiParcelIds, null, 'readBoscoParams: default PAI parcels');
 assertEqual(state.paiSpeciesIds, null, 'readBoscoParams: default PAI species');
 assertEqual(state.observationCategoryIds, null,
             'readBoscoParams: default observation categories');
-assertEqual(state.observationYearFrom, null, 'readBoscoParams: default observation from year');
-assertEqual(state.observationYearTo, null, 'readBoscoParams: default observation to year');
+assertEqual(state.observationMonthFrom, null, 'readBoscoParams: default observation from month');
+assertEqual(state.observationMonthTo, null, 'readBoscoParams: default observation to month');
 
 state = readBoscoParams({
   c: '8', m: '3', mt: 't', mc: '38,16', mz: '12', q: '5', fc: '1', fh: '1',
@@ -109,17 +109,24 @@ assertEqual(state.paiParcelIds, [7, 8], 'readBoscoParams: PAI parcel ids');
 assertEqual(state.paiSpeciesIds, [], 'readBoscoParams: explicit empty PAI species');
 assertEqual(state.observationCategoryIds, [11, 12],
             'readBoscoParams: observation category ids');
-assertEqual(state.observationYearFrom, 2025, 'readBoscoParams: observation from year');
-assertEqual(state.observationYearTo, 2026, 'readBoscoParams: observation to year');
+assertEqual(state.observationMonthFrom, '2025-01', 'readBoscoParams: observation from year');
+assertEqual(state.observationMonthTo, '2026-12', 'readBoscoParams: observation to year');
 
+
+state = readBoscoParams({ oy1: '2025-12', oy2: '2026-02' }, [7]);
+assertEqual(state.observationMonthFrom, '2025-12', 'Observation start month');
+assertEqual(state.observationMonthTo, '2026-02', 'Observation end month');
+state = readBoscoParams({ oy1: '2025-00', oy2: '2026-13' }, [7]);
+assertEqual(state.observationMonthFrom, null, 'Invalid low month');
+assertEqual(state.observationMonthTo, null, 'Invalid high month');
 
 state = readBoscoParams({ m: MODE_OBSERVATIONS, oc: '', oy1: '1899', oy2: '2101' }, [7, 8]);
 assertEqual(state.mode, MODE_OBSERVATIONS, 'readBoscoParams: observations mode');
 assertEqual(state.observationCategoryIds, [],
             'readBoscoParams: explicit empty observation categories');
-assertEqual(state.observationYearFrom, null,
+assertEqual(state.observationMonthFrom, null,
             'readBoscoParams: invalid low observation year ignored');
-assertEqual(state.observationYearTo, null,
+assertEqual(state.observationMonthTo, null,
             'readBoscoParams: invalid high observation year ignored');
 
 state = readBoscoParams({ ds: '' }, [7, 8]);

@@ -18,8 +18,8 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
       <strong>Viabilità</strong> in tutte le modalità. Apri Viabilità per scegliere i tipi di percorso.</p>
     <p>In <strong>Piante ad accrescimento indefinito</strong> puoi filtrare gli alberi per particella e specie.</p>
     <p>In <strong>Osservazioni</strong> seleziona un punto sulla mappa o spunta una riga
-      nell’<strong>Elenco</strong>. Con <strong>Dettagli</strong> puoi vedere le foto.
-      <strong>Raggruppa</strong> porta le osservazioni selezionate in cima all’elenco.</p>
+      nella <strong>Tabella</strong>. Con <strong>Dettagli</strong> puoi vedere le foto.
+      <strong>Raggruppa</strong> porta le osservazioni selezionate in cima alla tabella.</p>
     <h3>Indici satellitari</h3>
     <p>Questi indici sono calcolati utilizzando le diverse bande spettrali
     rilevate dal satellite Copernicus Sentinel-2. B02 è la banda blu, B04 la
@@ -52,7 +52,7 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
       </div>
       <div class="bosco-observation-panel">
         <div class="bosco-map-actions" data-target="observation-actions"></div>
-        <section class="bosco-observation-list" aria-label="Elenco osservazioni" hidden></section>
+        <section class="bosco-observation-list" aria-label="Tabella osservazioni" hidden></section>
       </div>
     </div>
 
@@ -194,19 +194,18 @@ Static Italian text lives here; JS wires controls and fills dynamic data.
             </div>
             <ul class="map-workspace-list" aria-labelledby="bosco-observation-categories-label"
                 data-target="observation-categories"></ul>
-            <div class="bosco-list-heading">Anni</div>
             <div class="bosco-date-row bosco-observation-date-row">
-              <label for="bosco-observation-year-from">Da</label>
-              <select id="bosco-observation-year-from" data-role="observation-year-from"></select>
-              <label for="bosco-observation-year-to">A</label>
-              <select id="bosco-observation-year-to" data-role="observation-year-to"></select>
+              <label for="bosco-observation-month-from">Da</label>
+              <select id="bosco-observation-month-from" data-role="observation-month-from"></select>
+              <label for="bosco-observation-month-to">A</label>
+              <select id="bosco-observation-month-to" data-role="observation-month-to"></select>
             </div>
           </div>
           <p class="bosco-hint" data-target="observation-summary"></p>
           <button type="button" class="btn" data-action="clear-observation-search" hidden>
             Cancella filtro «<span></span>»
           </button>
-          <button type="button" class="btn" data-action="observation-list" aria-expanded="false">Elenco</button>
+          <button type="button" class="btn" data-action="observation-list" aria-expanded="false">Tabella</button>
           {% if user.can_modify %}
           <button type="button" class="btn btn-create"
                   data-action="add-observation">+ Aggiungi</button>

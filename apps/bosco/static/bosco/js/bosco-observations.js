@@ -4,6 +4,7 @@ import {
   FIELD_LON, FIELD_NAME, FIELD_ORIGINAL_FILENAME, FIELD_PHOTO_COUNT,
   FIELD_REGION_ID, FIELD_SIZE_BYTES, FIELD_THUMBNAIL_URL, FIELD_URL, ROW_ID, ROWS, VERSION,
 } from '../../base/js/constants.js';
+import { continuousMonthBuckets, monthBucket } from '../../base/js/charts.js';
 import { columnMap, toNumber } from '../../base/js/digests.js';
 import { fmtInt } from '../../base/js/format.js';
 import { distanceMeters, findContainingParcel, parcelIdentity } from '../../base/js/geo.js';
@@ -26,7 +27,7 @@ export function buildObservations(digest) {
       categoryIds,
       categoryNames,
       date,
-      year: observationYear(date),
+      month: monthBucket(date),
       text: row[c[S.COL_TEXT]] || '',
       lat,
       lon,
@@ -73,7 +74,7 @@ export function attributeObservationParcels(observations, features) {
 
 export function filterObservations(
   observations, {
-    regionId = null, region = '', status = 'all', categoryIds = null, yearFrom = null, yearTo = null,
+    regionId = null, region = '', status = 'all', categoryIds = null, monthFrom = null, monthTo = null,
   } = {},
 ) {
   const categories = categoryIds == null ? null : new Set(categoryIds);
@@ -85,8 +86,8 @@ export function filterObservations(
     } else if (region && obs.region !== region) return false;
     if (status !== 'all' && !!obs.archived !== (status === 'archived')) return false;
     if (categories && !obs.categoryIds.some(id => categories.has(id))) return false;
-    if (Number.isInteger(yearFrom) && (!Number.isInteger(obs.year) || obs.year < yearFrom)) return false;
-    if (Number.isInteger(yearTo) && (!Number.isInteger(obs.year) || obs.year > yearTo)) return false;
+    if (monthFrom && (!obs.month || obs.month < monthFrom)) return false;
+    if (monthTo && (!obs.month || obs.month > monthTo)) return false;
     return true;
   });
 }
@@ -116,20 +117,14 @@ export function observationCategoryItems(observations, categories = []) {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, S.LOCALE));
 }
 
-export function observationYears(observations) {
-  const observed = observations.map(obs => obs.year).filter(Number.isInteger);
-  if (!observed.length) return [];
-  const first = Math.min(...observed);
-  const last = Math.max(...observed);
-  const years = [];
-  for (let year = first; year <= last; year += 1) years.push(year);
-  return years;
+export function observationMonths(observations) {
+  return continuousMonthBuckets(observations.map(obs => obs.month));
 }
 
-export function normalizeObservationYearRange(yearFrom, yearTo, years) {
-  if (!years.length) return { from: null, to: null };
-  let from = years.includes(yearFrom) ? yearFrom : years[0];
-  let to = years.includes(yearTo) ? yearTo : years[years.length - 1];
+export function normalizeObservationMonthRange(from, to, months) {
+  if (!months.length) return { from: null, to: null };
+  if (!months.includes(from)) from = months[0];
+  if (!months.includes(to)) to = months.at(-1);
   if (from > to) [from, to] = [to, from];
   return { from, to };
 }
@@ -249,11 +244,4 @@ function coordinateNumber(value) {
 function average(values) {
   if (!values.length) return NaN;
   return values.reduce((total, value) => total + value, 0) / values.length;
-}
-
-function observationYear(date) {
-  const match = String(date || '').match(/^(\d{4})-/);
-  if (!match) return null;
-  const year = Number(match[1]);
-  return Number.isInteger(year) ? year : null;
 }

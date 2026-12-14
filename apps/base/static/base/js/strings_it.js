@@ -416,7 +416,7 @@ export const BOSCO_NO_OBSERVATIONS = 'Nessuna osservazione.';
 export const BOSCO_NO_OBSERVATION_CATEGORIES = 'Nessuna categoria.';
 export const BOSCO_OBSERVATIONS_SHOWN = (shown, total) =>
   `${shown} di ${total} osservazioni visualizzate.`;
-export const BOSCO_CLOSE_LIST = 'Chiudi elenco';
+export const BOSCO_CLOSE_TABLE = 'Chiudi tabella';
 export const BOSCO_ARCHIVE = 'Archivia';
 export const BOSCO_RESTORE = 'Ripristina';
 export const BOSCO_ARCHIVED = 'Archiviata';

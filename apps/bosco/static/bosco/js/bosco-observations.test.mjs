@@ -90,7 +90,7 @@ assertEqual({
   regionId: observations[0].regionId,
   categoryIds: observations[0].categoryIds,
   categoryNames: observations[0].categoryNames,
-  year: observations[0].year,
+  month: observations[0].month,
   text: observations[0].text,
   accM: observations[0].accM,
   operator: observations[0].operator,
@@ -100,7 +100,7 @@ assertEqual({
   regionId: 1,
   categoryIds: [10, 11],
   categoryNames: ['viabilità, interna', 'rifiuti'],
-  year: 2026,
+  month: '2026-07',
   text: 'Frana sul sentiero',
   accM: 4,
   operator: 'Mario',
@@ -137,24 +137,28 @@ assertEqual(O.observationCategoryItems(attributed, categories), [
   { id: 11, name: 'rifiuti', count: 2 },
   { id: 10, name: 'viabilità, interna', count: 2 },
 ], 'observationCategoryItems: sorted counts including zero categories');
-assertEqual(O.observationYears(attributed), [2025, 2026], 'observationYears: sorted years');
-assertEqual(O.observationYears([{ year: 2024 }, { year: 2026 }]),
-            [2024, 2025, 2026],
-            'observationYears: includes years between first and last observation');
-assertEqual(O.normalizeObservationYearRange(null, null, [2025, 2026]), { from: 2025, to: 2026 },
-            'normalizeObservationYearRange: defaults');
-assertEqual(O.normalizeObservationYearRange(2026, 2025, [2025, 2026]), { from: 2025, to: 2026 },
-            'normalizeObservationYearRange: swaps reversed range');
+const months = O.observationMonths([{ month: '2026-02' }, { month: '2025-12' }]);
+assertEqual(months, ['2025-12', '2026-01', '2026-02'], 'Include intervening months across New Year');
+assertEqual(O.normalizeObservationMonthRange(null, null, months),
+            { from: '2025-12', to: '2026-02' }, 'Use the complete range by default');
+assertEqual(O.normalizeObservationMonthRange('2026-02', '2026-01', months),
+            { from: '2026-01', to: '2026-02' }, 'Swap reversed months');
+assertEqual(O.normalizeObservationMonthRange(null, null, []),
+            { from: null, to: null }, 'No observations');
+assertEqual(O.filterObservations(attributed, { monthFrom: '2026-01', monthTo: '2026-01' })
+              .map(o => o.id), [3, 4], 'Both endpoints include the whole month');
+assertEqual(O.filterObservations(attributed, { monthFrom: '2026-02', monthTo: '2026-06' }),
+            [], 'Empty intermediate months exclude observations in the same year');
 assertEqual(O.filterObservations(attributed, {
-  regionId: 1, region: 'Capistrano', categoryIds: [10], yearFrom: 2026, yearTo: 2026,
+  regionId: 1, region: 'Capistrano', categoryIds: [10], monthFrom: '2026-01', monthTo: '2026-12',
 }).map(o => o.id), [1, 3],
             'filterObservations: region ID includes outside-parcel observations');
 assertEqual(O.filterObservations(attributed, {
-  regionId: 1, region: 'Capistrano', categoryIds: [11], yearFrom: 2026, yearTo: 2026,
+  regionId: 1, region: 'Capistrano', categoryIds: [11], monthFrom: '2026-01', monthTo: '2026-12',
 }).map(o => o.id), [1, 4],
             'filterObservations: legacy rows can fall back to geometry region');
 assertEqual(O.filterObservations(attributed, {
-  regionId: 2, region: 'Serra', categoryIds: [10], yearFrom: 2026, yearTo: 2026,
+  regionId: 2, region: 'Serra', categoryIds: [10], monthFrom: '2026-01', monthTo: '2026-12',
 }).map(o => o.id), [],
             'filterObservations: explicit region ID overrides geometry region');
 assertEqual(O.filterObservations(attributed, { categoryIds: [] }).map(o => o.id), [],

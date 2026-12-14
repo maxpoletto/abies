@@ -20,8 +20,8 @@ const {observeMaps, roadCount} = require('./map-browser.cjs');
   const rows = loc('.bosco-observation-list .sortable-table-row');
   const toolbar = loc('.bosco-page .table-delete-bar:visible');
   const modal = loc('#modal-container');
-  const open = () => sidebar.locator('[data-action=observation-list]').click();
-  const close = () => page.getByRole('button', {name:'Chiudi elenco'}).click();
+  const open = () => sidebar.getByRole('button', {name:'Tabella', exact:true}).click();
+  const close = () => page.getByRole('button', {name:'Chiudi tabella'}).click();
   const count = n => page.waitForFunction(n => document.querySelectorAll('.bosco-observation-list .sortable-table-row').length === n,n);
   const halos = () => page.evaluate(() => Object.values(window.testMaps[0]._layers)
     .filter(m=>m instanceof L.CircleMarker && !m.options.interactive).map(m=>m.getLatLng().lng));
@@ -47,8 +47,30 @@ const {observeMaps, roadCount} = require('./map-browser.cjs');
     await sidebar.locator('[name=bosco-mode][value="4"]').click();
     await sidebar.locator('[data-target=observation-categories] input').first().waitFor();
     assert.equal(await parcel(),false);
-    assert.equal((await loc('#bosco-observation-year-from').boundingBox()).y,
-      (await loc('#bosco-observation-year-to').boundingBox()).y);
+    const fontSizes = selectors => sidebar.locator(selectors.join(',')).evaluateAll(elements =>
+      [...new Set(elements.map(el => getComputedStyle(el).fontSize))]);
+    assert.deepEqual(await fontSizes([
+      '.bosco-status', 'label[for=bosco-region-select]', '.bosco-sidebar-section h2',
+      '.map-list-controls strong', '.bosco-mode-group label', '.bosco-date-row label',
+      '.bosco-layers summary', '.map-workspace-list-label', '.bosco-sidebar-section select',
+    ]), ['16px'], 'Sidebar headings and option labels share the base font size');
+    assert.deepEqual(await fontSizes(['.bosco-coords', '.bosco-hint', '.bosco-legend']), ['14px']);
+    assert.ok(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth), 'Sidebar fits horizontally');
+    const from = loc('#bosco-observation-month-from'), to = loc('#bosco-observation-month-to');
+    assert.equal((await from.boundingBox()).y, (await to.boundingBox()).y);
+    assert.deepEqual(await from.locator('option').allTextContents(), ['2025-12','2026-01','2026-02','2026-03']);
+    assert.equal(await sidebar.getByText('Anni', {exact:true}).count(), 0);
+    await from.selectOption('2026-02');
+    await to.selectOption('2026-02');
+    assert.match(await sidebar.locator('[data-target=observation-summary]').textContent(), /1 di 3/);
+    await open();
+    await count(1);
+    assert.match(await rows.first().innerText(), /Vento/);
+    await close();
+    if (width < 800) await menu.click();
+    await from.selectOption('2025-12');
+    await to.selectOption('2026-03');
+    assert.match(await sidebar.locator('[data-target=observation-summary]').textContent(), /3 di 3/);
     if (width < 800) await menu.click();
     const point = await page.evaluate(() => {
       const map = window.testMaps[0], box = map.getContainer().getBoundingClientRect();

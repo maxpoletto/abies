@@ -106,9 +106,9 @@ import {
 import {
   attributeObservationParcels, buildObservationCategories, buildObservations,
   filterObservations, groupObservationMarkers, groupObservationPhotoMapItems,
-  normalizeObservationYearRange, observationCategoryItems, observationCategoryLabel,
+  normalizeObservationMonthRange, observationCategoryItems, observationCategoryLabel,
   observationPhotoMapItems,
-  observationPhotoElement, observationPhotoTitle, observationYears, shouldPreviewObservationPhoto,
+  observationPhotoElement, observationPhotoTitle, observationMonths, shouldPreviewObservationPhoto,
 } from './bosco-observations.js';
 import { generateObservationPDF } from './observation-pdf.js';
 
@@ -263,8 +263,8 @@ let paiParcelsHost = null;
 let paiSpeciesHost = null;
 let observationControls = null;
 let observationCategoriesHost = null;
-let observationYearFromInput = null;
-let observationYearToInput = null;
+let observationMonthFromInput = null;
+let observationMonthToInput = null;
 let observationSummary = null;
 let detailSections = {};
 let parcelsData = null;
@@ -446,8 +446,8 @@ function mountPage(el, params) {
   paiSpeciesHost = el.querySelector('[data-target="pai-species"]');
   observationControls = el.querySelector('[data-role="observation-controls"]');
   observationCategoriesHost = el.querySelector('[data-target="observation-categories"]');
-  observationYearFromInput = el.querySelector('[data-role="observation-year-from"]');
-  observationYearToInput = el.querySelector('[data-role="observation-year-to"]');
+  observationMonthFromInput = el.querySelector('[data-role="observation-month-from"]');
+  observationMonthToInput = el.querySelector('[data-role="observation-month-to"]');
   observationSummary = el.querySelector('[data-target="observation-summary"]');
 
   buildRegionOptions();
@@ -496,7 +496,7 @@ function destroyPage() {
   destroyProductionChart();
   paiParcelsHost = paiSpeciesHost = observationControls = null;
   observationCategoriesHost = null;
-  observationYearFromInput = observationYearToInput = observationSummary = null;
+  observationMonthFromInput = observationMonthToInput = observationSummary = null;
   detailSections = {};
   parcelsData = futureData = futureSources = prelieviData = dendrometryData = null;
   speciesNames = [];
@@ -725,8 +725,8 @@ function wireControls() {
     params.delete('of');
     navigateWithParams(PAGE_PATH, params);
   });
-  observationYearFromInput?.addEventListener('change', () => updateObservationYearParam());
-  observationYearToInput?.addEventListener('change', () => updateObservationYearParam());
+  observationMonthFromInput.addEventListener('change', updateObservationMonthParams);
+  observationMonthToInput.addEventListener('change', updateObservationMonthParams);
   for (const [name, key] of [['boundaries', 'nb'], ['roads', 'nr']]) {
     root.querySelector(`[data-role="${name}-visible"]`).addEventListener('change', event => {
       const params = new URLSearchParams(location.search);
@@ -894,16 +894,16 @@ function setControlVisible(el, visible) {
 
 function updateEvolutionDateControls(date1, date2, dates = null) {
   const months = availableMonths(dates || []);
-  populateEvolutionSelect(date1Input, months, monthValue(date1));
-  populateEvolutionSelect(date2Input, months, monthValue(date2));
+  populatePeriodSelect(date1Input, months, monthValue(date1));
+  populatePeriodSelect(date2Input, months, monthValue(date2));
 }
 
 function updateEvolutionYearControls(year1, year2, years = []) {
-  populateEvolutionSelect(date1Input, years, year1);
-  populateEvolutionSelect(date2Input, years, year2);
+  populatePeriodSelect(date1Input, years, year1);
+  populatePeriodSelect(date2Input, years, year2);
 }
 
-function populateEvolutionSelect(select, values, selectedValue) {
+function populatePeriodSelect(select, values, selectedValue) {
   if (!select) return;
   const previous = select.value;
   select.replaceChildren();
@@ -2783,7 +2783,7 @@ function renderObservationsMode() {
   const state = currentState;
   const scope = JSON.stringify([
     state.regionId, state.observationStatus, state.observationCategoryIds,
-    state.observationYearFrom, state.observationYearTo,
+    state.observationMonthFrom, state.observationMonthTo,
   ]);
   if (scope !== observationScope) closeObservationTable();
   root.querySelector('[data-role="observation-status"]').value = state.observationStatus;
@@ -2809,8 +2809,7 @@ function renderObservationsMode() {
     return;
   }
 
-  const region = regionById.get(state.regionId)?.name || '';
-  const allObservations = regionObservations(state.regionId, region);
+  const observations = regionObservations(state.regionId);
   if (!observationList) {
     observationScope = scope;
     observationList = observationTable(root, state, {
@@ -2820,39 +2819,39 @@ function renderObservationsMode() {
     });
   }
   root.querySelector('.bosco-observation-list').hidden = !state.observationList;
-  const shown = observationList.update(allObservations, filterObservationRows, !observationMarkerLayer);
+  const shown = observationList.update(observations, filterObservationRows, !observationMarkerLayer);
   if (shown) {
     renderObservationMarkers(shown);
-    setObservationSummary(shown.length, allObservations.length);
+    setObservationSummary(shown.length, observations.rows.length);
   }
 }
 
-function filterObservationRows(allObservations) {
-  observationControls.hidden = !allObservations.length;
-  const years = observationYears(allObservations);
-  const yearRange = normalizeObservationYearRange(
-    currentState.observationYearFrom, currentState.observationYearTo, years,
+function filterObservationRows({ rows, months }) {
+  observationControls.hidden = !rows.length;
+  const range = normalizeObservationMonthRange(
+    currentState.observationMonthFrom, currentState.observationMonthTo, months,
   );
-  const yearScopedObservations = filterObservations(allObservations, {
+  const inRange = filterObservations(rows, {
     status: currentState.observationStatus,
-    yearFrom: yearRange.from,
-    yearTo: yearRange.to,
+    monthFrom: range.from,
+    monthTo: range.to,
   });
   const categoryItems = observationCategoryItems(
-    yearScopedObservations, buildObservationCategories(observationsData),
+    inRange, buildObservationCategories(observationsData),
   );
   renderMapFilterChoices(observationCategoriesHost, categoryItems, currentState.observationCategoryIds,
     'oc', S.BOSCO_NO_OBSERVATION_CATEGORIES);
-  renderObservationYearSelect(observationYearFromInput, years, yearRange.from);
-  renderObservationYearSelect(observationYearToInput, years, yearRange.to);
+  populatePeriodSelect(observationMonthFromInput, months, range.from);
+  populatePeriodSelect(observationMonthToInput, months, range.to);
 
-  return filterObservations(yearScopedObservations, {
+  return filterObservations(inRange, {
     categoryIds: currentState.observationCategoryIds,
   });
 }
 
 // Parcel containment is expensive. Reuse it across view and filter changes.
-function regionObservations(regionId, region) {
+function regionObservations(regionId) {
+  const region = regionById.get(regionId)?.name || '';
   if (localObservations?.regionId !== regionId || localObservations?.region !== region ||
       localObservations?.geometry !== parcelsGeo || localObservations?.data !== observationsData) {
     const observations = buildObservations(observationsData)
@@ -2860,43 +2859,19 @@ function regionObservations(regionId, region) {
     const rows = filterObservations(
       attributeObservationParcels(observations, parcelsGeo?.features || []), { regionId, region },
     );
-    localObservations = { regionId, region, geometry: parcelsGeo, data: observationsData, rows };
+    localObservations = {
+      regionId, region, geometry: parcelsGeo, data: observationsData,
+      rows, months: observationMonths(rows),
+    };
   }
-  return localObservations.rows;
+  return localObservations;
 }
 
-function updateObservationYearParam() {
+function updateObservationMonthParams() {
   const params = new URLSearchParams(location.search);
-  setObservationYearParam(params, 'oy1', observationYearFromInput?.value);
-  setObservationYearParam(params, 'oy2', observationYearToInput?.value);
-  navigateWithParams(PAGE_PATH, params, true);
-}
-
-function setObservationYearParam(params, key, value) {
-  const year = Number(value);
-  if (Number.isInteger(year)) params.set(key, String(year));
-  else params.delete(key);
-}
-
-function renderObservationYearSelect(select, years, selected) {
-  if (!select) return;
-  select.replaceChildren();
-  if (!years.length) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = S.BOSCO_NO_DATE;
-    select.appendChild(opt);
-    select.disabled = true;
-    return;
-  }
-  select.disabled = false;
-  for (const year of years) {
-    const opt = document.createElement('option');
-    opt.value = String(year);
-    opt.textContent = String(year);
-    opt.selected = year === selected;
-    select.appendChild(opt);
-  }
+  params.set('oy1', observationMonthFromInput.value);
+  params.set('oy2', observationMonthToInput.value);
+  navigateWithParams(PAGE_PATH, params);
 }
 
 function setObservationSummary(shown, total) {
@@ -3450,9 +3425,8 @@ function canonicalizeObservationParams(params, state) {
   if (!observationsData) return false;
 
   let changed = false;
-  const region = regionById.get(state.regionId)?.name || '';
-  const allObservations = regionObservations(state.regionId, region);
-  if (!allObservations.length) {
+  const { rows, months } = regionObservations(state.regionId);
+  if (!rows.length) {
     if (!params.has('oc') && !params.has('oy1') && !params.has('oy2')) {
       return false;
     }
@@ -3462,24 +3436,23 @@ function canonicalizeObservationParams(params, state) {
     return true;
   }
   const categoryIds = observationCategoryItems(
-    allObservations, buildObservationCategories(observationsData),
+    rows, buildObservationCategories(observationsData),
   ).map(item => item.id);
   changed = canonicalizeOptionalIdParam(
     params, 'oc', state.observationCategoryIds, categoryIds,
   ) || changed;
 
-  const years = observationYears(allObservations);
-  const range = normalizeObservationYearRange(
-    state.observationYearFrom, state.observationYearTo, years,
+  const range = normalizeObservationMonthRange(
+    state.observationMonthFrom, state.observationMonthTo, months,
   );
-  changed = canonicalizeObservationYearParam(params, 'oy1', range.from, years[0]) || changed;
-  changed = canonicalizeObservationYearParam(
-    params, 'oy2', range.to, years[years.length - 1],
+  changed = canonicalizeObservationMonthParam(params, 'oy1', range.from, months[0]) || changed;
+  changed = canonicalizeObservationMonthParam(
+    params, 'oy2', range.to, months.at(-1),
   ) || changed;
   return changed;
 }
 
-function canonicalizeObservationYearParam(params, key, value, defaultValue) {
+function canonicalizeObservationMonthParam(params, key, value, defaultValue) {
   const before = params.get(key);
   const had = params.has(key);
   if (value == null || value === defaultValue) params.delete(key);
