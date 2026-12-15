@@ -210,7 +210,9 @@ sessions and trees remain in IndexedDB throughout.
 
 New **Martellata** sessions choose an **Intervento** from the active harvest
 plan instead of choosing a compresa. The active plan name is shown above the
-selector. An explicit intervention choice is required; its scope determines
+selector. Each option uses the same scope, flags and planned year as
+**Storico**, for example **Serra/27 2027** or **Capistrano (catastrofate) 2026**.
+An explicit intervention choice is required; its scope determines
 the compresa and **Catastrofato** flag. With no active plan, no eligible items,
 or a legacy reference bundle without this context, an explanatory message
 blocks new martellate. Refreshing references adopts activation changes made

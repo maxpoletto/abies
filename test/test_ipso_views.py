@@ -725,13 +725,13 @@ def test_reference_history_is_lightweight_sorted_and_marks_win_year_ties(
     ({'damaged': True, 'unhealthy': True, 'psr': True},
      ' (catastrofate, fitosanitario, psr)'),
 ])
-def test_history_mark_labels_show_scope_and_flags_without_plan_name(
+def test_mark_picker_and_history_share_intervention_labels(
         db, parcels, species, region_wide, flags, suffix):
     plan = HarvestPlan.objects.create(
-        name='Piano da omettere', year_start=2026, year_end=2026,
+        name='Piano da omettere', year_start=2026, year_end=2026, active=True,
     )
     item = HarvestPlanItem.objects.create(
-        harvest_plan=plan, year_planned=2026, **flags,
+        harvest_plan=plan, year_planned=2026, note='Nota da omettere', **flags,
         **({'region': parcels[0].region} if region_wide else {'parcel': parcels[0]}),
     )
     TreeMark.objects.create(
@@ -743,7 +743,9 @@ def test_history_mark_labels_show_scope_and_flags_without_plan_name(
     reference = client.get('/ipso/reference.json').json()
     row = reference[IPSO_REF_HISTORY][0]
     scope = 'Capistrano' if region_wide else 'Capistrano/1'
-    expected = f'Martellata: {scope}{suffix} 2026 (1 albero)'
+    label = f'{scope}{suffix} 2026'
+    assert reference['harvest_plan']['items'][0][FIELD_LABEL] == label
+    expected = f'Martellata: {label} (1 albero)'
     assert row[FIELD_LABEL] == expected
     detail = client.get(row[FIELD_DETAIL_URL]).json()
     assert detail[FIELD_LABEL] == expected

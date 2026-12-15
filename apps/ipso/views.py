@@ -598,27 +598,29 @@ def _history_rows() -> list[dict]:
     return rows
 
 
-def _history_mark_row(item: HarvestPlanItem, tree_count: int) -> dict:
+def _mark_intervention_label(item: HarvestPlanItem) -> str:
     if item.parcel_id:
         scope = f'{item.parcel.region.name}/{item.parcel.name}'
     else:
         scope = item.region.name
     flags = [label for enabled, label in (
-        (item.damaged, S.IPSO_HISTORY_FLAG_DAMAGED),
-        (item.unhealthy, S.IPSO_HISTORY_FLAG_UNHEALTHY),
-        (item.psr, S.IPSO_HISTORY_FLAG_PSR),
+        (item.damaged, S.IPSO_MARK_FLAG_DAMAGED),
+        (item.unhealthy, S.IPSO_MARK_FLAG_UNHEALTHY),
+        (item.psr, S.IPSO_MARK_FLAG_PSR),
     ) if enabled]
     if flags:
         scope += f' ({", ".join(flags)})'
-    year = item.year_planned
+    return S.IPSO_MARK_INTERVENTION_LABEL.format(scope, item.year_planned)
+
+
+def _history_mark_row(item: HarvestPlanItem, tree_count: int) -> dict:
     return {
         FIELD_KIND: IPSO_HISTORY_MARK,
         FIELD_ID: item.id,
-        FIELD_YEAR: year,
+        FIELD_YEAR: item.year_planned,
         FIELD_TREE_COUNT: tree_count,
         FIELD_LABEL: S.IPSO_HISTORY_MARK_LABEL.format(
-            scope, year,
-            _history_tree_count_label(tree_count),
+            _mark_intervention_label(item), _history_tree_count_label(tree_count),
         ),
         FIELD_DETAIL_URL: f'/api/ipso/history/{IPSO_HISTORY_MARK}/{item.id}/',
     }
@@ -1646,7 +1648,7 @@ def _ipso_harvest_plan():
     if plan is None:
         return None
     eligible = [item for item in (plan.harvestplanitem_set
-                .select_related('parcel__region', 'parcel__eclass', 'region', 'harvest_plan')
+                .select_related('parcel__region', 'parcel__eclass', 'region')
                 .exclude(state=HarvestPlanItemState.CLOSED).order_by('year_planned', 'id'))
                 if _is_valid_martellate_target(item)]
     maxima = defaultdict(dict)
@@ -1661,7 +1663,7 @@ def _ipso_harvest_plan():
     for item in eligible:
         region = item.parcel.region if item.parcel_id else item.region
         items.append({
-            'id': item.id, 'label': _harvest_item_label(item),
+            'id': item.id, 'label': _mark_intervention_label(item),
             'region_id': region.id, 'region_name': region.name,
             'parcel_id': item.parcel_id,
             'parcel_name': item.parcel.name if item.parcel_id else '',
