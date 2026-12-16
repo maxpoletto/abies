@@ -23,6 +23,7 @@ __pycache__
 
 # Tests / dev-only
 test/
+docs/
 TODO.md
 oauth.txt
 claude-resume
