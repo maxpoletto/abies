@@ -483,8 +483,9 @@ and a message identifies partial volume totals.
 
 The history map reuses the standard Ipso orientation map, including parcel
 geometry, basemap chooser, `Indietro`, live GPS position, and heading
-arrow. It initially fits the selected tree coordinates. Tapping a marked tree
-opens its species, group, diameter in centimeters and height in meters.
+arrow. It initially fits the selected tree coordinates. In active sessions
+and **Storico**, tapping a tree shows its number (if recorded), species,
+diameter and height. Marks also show the group when available.
 Survey markers retain their standard green/yellow basemap colors.
 The position pin centers on live GPS. The map icon fits the
 selected trees in Storico, the session compresa during fieldwork, or all

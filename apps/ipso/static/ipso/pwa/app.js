@@ -3034,8 +3034,7 @@ async function renderMapRecords() {
     records.sort((a, b) => a.seq - b.seq);
     State.mapRecords = records;
     State.mapPointSessionId = kind === 'point' ? sessionId : null;
-    const colorForRecord = mapRecordColorer(records);
-    State.map.renderRecords(records, {kind, popup:!!colorForRecord, colorForRecord});
+    State.map.renderRecords(records, {kind, popup:kind === 'tree', colorForRecord:mapRecordColorer(records)});
   } catch (e) {
     showToast(S.TOAST_MAP_POINTS_LOAD_ERROR(e.message));
   }
@@ -3104,6 +3103,13 @@ function currentPaiSpeciesColors() {
   return IpsoPalette.speciesColorById(rows);
 }
 
+function mapTreeFields(number, species) {
+  const fields = [];
+  if (Number.isInteger(number)) fields.push(S.MAP_RECORD_NUMBER(IpsoFormat.fmtInt(number)));
+  if (species) fields.push(species);
+  return fields;
+}
+
 function formatMapRecordText(rec) {
   if (!rec) return '';
   if (State.mapHistory) return formatHistoryMapRecordText(rec);
@@ -3114,9 +3120,7 @@ function formatMapRecordText(rec) {
       ? rec[FIELD_CATEGORIES].join(', ') : '';
     return [text, cats].filter((v) => v).join(' · ');
   }
-  const bits = [];
-  if (Number.isInteger(rec.numero)) bits.push('n. ' + rec.numero);
-  if (rec.specie) bits.push(rec.specie);
+  const bits = mapTreeFields(rec.numero, rec.specie);
   if (activeMode().id === IpsoModes.MARTELLATE) bits.push(mapGroupLabel(rec.gruppo));
   if (rec.d_cm != null) bits.push('D=' + rec.d_cm);
   if (rec.h_m != null) bits.push('h=' + rec.h_m);
@@ -3125,8 +3129,7 @@ function formatMapRecordText(rec) {
 
 function formatHistoryMapRecordText(rec) {
   if (!rec) return '';
-  const bits = [];
-  if (rec[FIELD_SPECIES]) bits.push(rec[FIELD_SPECIES]);
+  const bits = mapTreeFields(rec[FIELD_NUMBER], rec[FIELD_SPECIES]);
   if (State.historyDetail?.kind === IPSO_HISTORY_MARK && typeof rec.group === 'string') {
     bits.push(mapGroupLabel(rec.group));
   }
@@ -3145,10 +3148,7 @@ function mapGroupLabel(group) {
 
 function formatMapPaiText(rec) {
   if (!rec) return '';
-  const bits = [S.MODE_PAI];
-  if (Number.isInteger(rec.number)) bits.push('n. ' + rec.number);
-  const species = speciesNameById(rec.species_id);
-  if (species) bits.push(species);
+  const bits = [S.MODE_PAI, ...mapTreeFields(rec.number, speciesNameById(rec.species_id))];
   if (rec.particella) bits.push(rec.particella);
   if (rec.d_cm != null) bits.push('D=' + rec.d_cm);
   if (rec.h_m != null) bits.push('h=' + rec.h_m);

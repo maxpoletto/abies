@@ -179,6 +179,7 @@ const S = {
   MAP_COLOR_TO_SPECIES: 'Colora per specie',
   MAP_COLORS_SPECIES: 'Colori per specie',
   MAP_COLORS_GROUP: 'Colori per gruppo',
+  MAP_RECORD_NUMBER: number => `n. ${number}`,
   MAP_RECORD_GROUP: group => `Gruppo ${group}`,
   MAP_LAYERS: 'Visualizza',
   MAP_LAYER_PARCELS: 'Confini particelle',

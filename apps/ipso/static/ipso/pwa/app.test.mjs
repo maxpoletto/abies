@@ -209,6 +209,8 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     HISTORY_TREE_DIAMETER: (value) => `D=${value} cm`,
     HISTORY_TREE_HEIGHT: (value) => `h=${value} m`,
     HISTORY_TREE_HEIGHT_MISSING: 'h=—',
+    MAP_RECORD_NUMBER: catalog.MAP_RECORD_NUMBER,
+    MAP_RECORD_GROUP: catalog.MAP_RECORD_GROUP,
     ERROR_GEO_UNAVAILABLE: 'geo unavailable',
     ERROR_HTTP_STATUS: (status) => `HTTP ${status}`,
     ERROR_TOKEN_MISSING: 'token missing',
@@ -607,6 +609,34 @@ const session = {
   app.State.historyDetail = {trees: [{lat: 38.5, lon: 16.5}]};
   await elements.get('btn-map-frame')?.click();
   eq(calls.at(-1), app.State.historyDetail.trees, 'the framing button fits the selected history trees');
+}
+
+// The tree number comes from the field record or history, never the row ID.
+{
+  const {context} = makeHarness(), app = context.__ipsoAppTest;
+  const local = {seq: 1, numero: 42, specie: 'Abete', gruppo: 'B', d_cm: 31};
+  const saved = {id: 7, number: 42, species: 'Abete', d_cm: 31, h_m: '18.25'};
+  let label;
+  context.Store.listTrees = async () => [local];
+  app.State.map = {ready: () => true, renderRecords([tree], options) {
+    check(options.popup, 'tapping a tree opens its details regardless of color mode');
+    label = app.formatMapRecordText(tree);
+  }};
+  for (const mode of ['samples', 'free_survey', 'martellate']) {
+    app.State.session = {id: 'field', mode};
+    await app.renderMapRecords();
+    eq(label, mode === 'martellate' ? 'n. 42 · Abete · Gruppo B · D=31' : 'n. 42 · Abete · D=31',
+       `active ${mode} shows the recorded number`);
+  }
+  app.State.mapHistory = true;
+  app.State.historyDetail = {kind: 'survey', trees: [saved]};
+  await app.renderMapRecords();
+  eq(label, 'n. 42 · Abete · D=31 cm · h=18,25 m', 'survey history shows the tree number');
+  app.State.historyDetail = {kind: 'mark', trees: [{...saved, group: 'B'}]};
+  await app.renderMapRecords();
+  eq(label, 'n. 42 · Abete · Gruppo B · D=31 cm · h=18,25 m', 'mark history keeps number and group');
+  eq(app.formatMapRecordText({...saved, group: 'B', number: null}),
+     'Abete · Gruppo B · D=31 cm · h=18,25 m', 'unnumbered marks omit the number and separator');
 }
 
 // Color changes recolor saved markers locally, without loading or reframing.
