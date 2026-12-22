@@ -2,10 +2,12 @@
 import pytest
 from simple_history.manager import HistoryManager
 
-from apps.base.models import Tree, TreeMark, UsedNonce
+from apps.base.models import Sample, Survey, Tree, TreeMark, TreeSample, UsedNonce
 from config import strings as S
 from test.audit import changes, read_log, submit
 from test.test_audit_ordering import audit
+from test.test_bosco_views import _pai_row, _preview_pai_delete
+from test.test_campionamenti_views import TestTreeCsvImport as SampleCSV, sample_setup
 from test.test_piano_di_taglio_views import (
     TestMarkCSVImport as MarkCSV, TestMarkSave as MarkForm, _create_mark,
     plan, planned_item, writer_client,
@@ -85,6 +87,65 @@ def test_audit_failure_rolls_back_deleted_marks_and_totals(
     assert read_log(writer_client) == before
 
 
+def test_structured_tree_update_and_single_delete(writer_client, sample_setup, settings):
+    survey = sample_setup['survey']
+    before = read_log(writer_client)
+    body = dict(survey_id=survey.pk, sample_area_id=sample_setup['area'].pk,
+                species_id=sample_setup['tree'].species_id, number=42, d_cm=30,
+                h_m='20.5', h_measured=True, highforest=True, lat='0.001', lon='0.001')
+    endpoint = '/api/campionamenti/tree/save/'
+    pk = submit(writer_client, endpoint, **body)['row_id']
+    assert read_log(writer_client)[1] == before[1]
+    before = read_log(writer_client)
+    submit(writer_client, endpoint, **{**body, 'row_id': pk, 'version': 1, 'd_cm': 32})
+    [edit] = changes(writer_client, before, settings)
+    assert '30' in edit[S.COL_OLD_VALUE] and '32' in edit[S.COL_NEW_VALUE]
+    assert survey.name in edit[S.COL_NEW_VALUE]
+    before = read_log(writer_client)
+    ts = TreeSample.objects.get(pk=pk)
+    submit(writer_client, f'/api/campionamenti/tree/delete/{pk}/', version=ts.version)
+    assert not TreeSample.objects.filter(pk=pk).exists()
+    assert Tree.objects.filter(pk=ts.tree_id).exists() and Sample.objects.filter(pk=ts.sample_id).exists()
+    [deleted] = changes(writer_client, before, settings)
+    assert deleted[S.COL_ACTION] == S.AUDIT_DELETE and deleted[S.COL_NEW_VALUE] == ''
+    assert '42' in deleted[S.COL_OLD_VALUE] and '2024-09-15' in deleted[S.COL_OLD_VALUE]
+    [detail] = survey.history.first().sample_changes
+    assert detail['before']['sample_id'] == ts.sample_id
+    assert detail['before']['area_id'] == sample_setup['area'].pk
+
+
+def test_pai_edit_and_delete_include_all_surveys(writer_client, parcels, species, planned_item, settings):
+    tree = Tree.objects.create(species=species[0])
+    prior = _pai_row(tree, parcels[0], number=3, sample_date='2023-10-11')
+    current = _pai_row(tree, parcels[0], number=3)
+    before = read_log(writer_client)
+    submit(writer_client, '/api/bosco/pai/save/', row_id=current.pk, version=1, number=3,
+           species_id=species[1].pk, parcel_id=parcels[0].pk, date='2024-09-15', d_cm=42,
+           h_m='18,50', lat='38,1', lon='16,1', note='Sentiero')
+    assert TreeSample.objects.get(pk=prior.pk).tree.species == species[1]
+    [edited] = changes(writer_client, before, settings)
+    assert prior.sample.survey.name in edited[S.COL_NEW_VALUE]
+    assert species[0].common_name in edited[S.COL_OLD_VALUE]
+    assert species[1].common_name in edited[S.COL_NEW_VALUE]
+    current.refresh_from_db()
+    shared = _create_mark(planned_item, species[0])
+    also = _pai_row(shared.tree, parcels[0], number=6)
+    prior.preserved_number = None
+    prior.save()
+    before = read_log(writer_client)
+    body, _ = _preview_pai_delete(writer_client, current, also)
+    assert read_log(writer_client) == before
+    submit(writer_client, '/api/bosco/pai/delete/', **body)
+    assert not TreeSample.objects.exists() and not Tree.objects.filter(pk=tree.pk).exists()
+    assert Tree.objects.filter(pk=shared.tree_id).exists()
+    [deleted] = changes(writer_client, before, settings)
+    assert deleted[S.COL_ACTION] == S.AUDIT_DELETE and 'PAI' in deleted[S.COL_TABLE]
+    assert '2023-10-11' in deleted[S.COL_OLD_VALUE]
+    history = parcels[0].region.history.first()
+    assert {d['row_id'] for d in history.sample_changes} == {prior.pk, current.pk, also.pk}
+    assert history.audit_context['trees']['deleted_trees'] == [tree.pk]
+
+
 def test_csv_mark_import_summarizes_only_new_marks(writer_client, planned_item, species, parcels, settings):
     parcel = parcels[0]
     content = MarkCSV._csv_content([
@@ -98,3 +159,29 @@ def test_csv_mark_import_summarizes_only_new_marks(writer_client, planned_item, 
     before = read_log(writer_client)
     assert MarkCSV._post(writer_client, planned_item, content).json()['imported'] == 0
     assert read_log(writer_client)[1] == before[1]
+
+
+def test_csv_measurements_and_cascading_survey_delete(writer_client, parcels, species, settings):
+    survey = Survey.objects.create(name='CSV target')
+    parcel = parcels[0]
+    content = (
+        'Compresa,Particella,Albero,Pollone,Matricina,D_cm,H_m,L10_mm,Pressler,'
+        'Genere,Fustaia,Data,H_measured,Lat,Lon\n'
+        f'{parcel.region.name},{parcel.name},1,0,false,30,20.5,10,2,'
+        f'{species[0].common_name},true,2024-09-15,true,38.5,16.1\n'
+    )
+    before = read_log(writer_client)
+    assert SampleCSV._post(writer_client, survey.pk, content).json()['n_trees'] == 1
+    [imported] = changes(writer_client, before, settings)
+    assert imported[S.COL_TABLE] == S.AUDIT_SAMPLE_MEASUREMENTS
+    assert '1' in imported[S.COL_NEW_VALUE] and '20,5' not in imported[S.COL_NEW_VALUE]
+    empty = Sample.objects.create(survey=survey, date='2022-01-01')
+    before = read_log(writer_client)
+    submit(writer_client, f'/api/campionamenti/survey/delete/{survey.pk}/', version=survey.version)
+    [deleted] = changes(writer_client, before, settings)
+    assert deleted[S.COL_ACTION] == S.AUDIT_DELETE and deleted[S.COL_TABLE] == S.TABLE_SURVEY
+    assert survey.name in deleted[S.COL_OLD_VALUE]
+    assert species[0].common_name in deleted[S.COL_OLD_VALUE] and '2024-09-15' in deleted[S.COL_OLD_VALUE]
+    assert not TreeSample.objects.exists()
+    history = survey.history.first()
+    assert empty.pk in [s['id'] for s in history.audit_context['trees']['visits']]

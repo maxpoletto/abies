@@ -612,8 +612,9 @@ Deletion, dependent-row cleanup, aggregate updates, audit history for tracked
 models, digest dirty marks and the successful nonce receipt belong to one
 transaction. An exception rolls all of them back. Requests without a nonce
 also retain an atomic deletion transaction, including response construction.
-Audit history follows each model's policy: sampled-tree measurements remain
-untracked, as documented in [Database model](database.md).
+Deleted tree measurements appear in a single operation on their intervention,
+survey or compresa. The server captures their values before removing the
+rows. See [Controllo](page-controllo.md#trees-survey-visits-and-imports).
 
 ### Successful deletion
 

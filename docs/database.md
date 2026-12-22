@@ -559,11 +559,13 @@ explicitly reuses the same `tree_id`.
     observation, when present. `operator`, `note`, and `import_fingerprint`
     carry row-level provenance and idempotency metadata.
   - Trees are decoupled from tree_samples to track growth over time.
-  - Explicit bulk recalculation writes one historical survey event with
-    `sample_changes`, a JSON snapshot of the changed measurements' numbers,
-    region/parcel/plot/date/shoot identity and before/after values. It does not
-    advance the survey's edit version or timestamp. Ordinary sampled-tree
-    measurements remain individually untracked; a no-op batch adds no event.
+  - `base_historicalsurvey.sample_changes` holds one operation's edits,
+    recalculations or deleted measurements. It preserves the survey, parcel,
+    plot, date, shoot and tree identities as applicable. A survey deletion
+    also records visits in `audit_context`, including visits without trees.
+    Bosco PAI operations use `base_historicalregion.sample_changes` because a
+    physical tree can have measurements in several surveys. These child
+    events leave the parent edit version and timestamp unchanged.
 
 #### Deletion semantics
 

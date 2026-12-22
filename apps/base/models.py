@@ -1223,7 +1223,7 @@ class TreeSample(TimestampedModel):
     import_fingerprint = models.CharField(max_length=67, null=True, blank=True)
     # Deliberately NOT history-tracked: measurements are written in bulk by
     # CSV import (one per sampled tree) and would swamp the Controllo audit
-    # log.  Excluded from the audit by design.
+    # log. Survey and PAI history capture changes and removals per operation.
 
     class Meta:
         verbose_name = S.TREE_SAMPLE

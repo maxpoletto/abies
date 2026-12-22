@@ -327,6 +327,9 @@ spacing increase to bound request size and processing time.
   if a tree has measurements in another compresa or if its history changes
   during confirmation. To remove just one measurement, the writer can use
   the corresponding survey in Campionamenti.
+  [Controllo](page-controllo.md) groups the removed measurements in one
+  **Alberi PAI** event for the compresa and reports how many physical trees
+  were removed. The breakdown retains each measurement's survey.
 
 - **Osservazioni**
 

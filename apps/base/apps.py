@@ -9,7 +9,7 @@ class BaseConfig(AppConfig):
     verbose_name = S.APP_BASE
 
     def ready(self):
-        from apps.base import oauth  # noqa: F401 — register security checks
+        from apps.base import oauth, tree_history  # noqa: F401 — checks and history signals
         from django.db.backends.signals import connection_created
         connection_created.connect(_set_sqlite_pragmas)
 

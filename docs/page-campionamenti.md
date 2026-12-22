@@ -541,6 +541,11 @@ dendrometric summary, and the appropriate survey map. Survey deletion retains it
 separate export safeguard. See
 [Multi-row deletion](ui-design-patterns.md#multi-row-deletion).
 
+Each edit or deletion produces one [Controllo](page-controllo.md) entry
+for the affected trees. Individual additions are quiet. A CSV import records
+the number of measurements added. Deleting a survey records its visits and
+measurements together, with the breakdown available in **Dettagli**.
+
 Tree/area deletions and all their digest dirty marks share one transaction,
 with or without a request nonce. Tree, area, grid and survey deletes also
 recheck the submitted version at the write boundary, so a change after the
@@ -619,7 +624,7 @@ active survey when Rilevamenti opens.
 | Grid CSV import (areas) | `grids`, `sample_areas`, `surveys`, `audit` | All three via `patches` |
 | Survey save (create) | `surveys`, `grids`, `parcels`, `parcel_dendrometry`, `parcel_dendrometry_points`, `audit` | `surveys` + `grids` patched; full aggregate caches evicted |
 | Survey edit (rename) | `surveys`, `parcels`, `parcel_dendrometry`, `parcel_dendrometry_points`, `audit` | `surveys` patched; full aggregate caches evicted |
-| Survey delete | `sampled_trees_<id>`, `samples`, `surveys`, `grids`, `parcels`, `parcel_dendrometry`, `parcel_dendrometry_points`, `audit` | Survey row deleted; full aggregate caches evicted and cascade data refreshed |
+| Survey delete | `sampled_trees_<id>`, `samples`, `surveys`, `grids`, `parcels`, `preserved_trees`, `parcel_dendrometry`, `parcel_dendrometry_points`, `audit` | Survey row deleted and affected PAI and aggregate caches evicted |
 | Survey CSV import (trees) | `sampled_trees_<id>`, `samples`, `surveys`, `parcels`, `parcel_dendrometry`, `parcel_dendrometry_points`, `preserved_trees`, `audit` | Bulk tree/sample/survey caches force-refreshed; `parcels` evicted |
 | Area save (create/update) | `sample_areas`, `grids`, `surveys`, `parcels`, `parcel_dendrometry`, `parcel_dendrometry_points`, `audit` | Area/grid/survey rows patched; `parcels` evicted; maps re-rendered if affected |
 | Area delete | `sample_areas`, `grids`, `surveys`, `audit` | Area row deleted; grid/survey summary rows patched |

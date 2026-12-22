@@ -20,7 +20,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_http_methods, require_POST
 
-from apps.base import csv_io
+from apps.base import csv_io, tree_history
 from apps.base.auth import require_writer
 from apps.base.deletion import parse_delete_rows, lock_delete_rows
 from apps.base.validation import json_fields_valid, json_object_list
@@ -351,7 +351,9 @@ def tree_save_view(request):
         if sample.pk is None:
             sample.save()
         if ts_id:
+            before = tree_history.snapshot(ts)
             _update_tree_sample(ts, sample, parsed, species, preserved_tree)
+            tree_history.record_edit(sample.survey, request.user, ts, before)
             created_or_updated_ids = [ts.id]
         elif parsed[FIELD_COPPICE]:
             tree = preserved_tree or existing_tree or Tree.objects.create(
@@ -493,7 +495,7 @@ def tree_delete_view(request, ts_id: int | None = None):
     rows, error = parse_delete_rows(body, row_id=ts_id)
     if error:
         return error
-    queryset = TreeSample.objects.select_related('sample__survey')
+    queryset = TreeSample.objects.select_related(*tree_history.SAMPLE_RELATIONS)
     if ROWS in body:
         scope = int_or_none(body.get(FIELD_SURVEY_ID))
         if not scope:
@@ -513,8 +515,10 @@ def tree_delete_view(request, ts_id: int | None = None):
                           if ts.preserved_number is not None}
         preserved_before = _preserved_cache_state(preserved_keys, set())
         deletes = [row_delete(f'sampled_trees_{ts.sample.survey_id}', ts.pk) for ts in objects]
+        changes = tree_history.deletions(objects)
         for ts in objects:
             ts.delete()
+        tree_history.record_delete(objects[0].sample.survey, request.user, changes)
         mark_stale(
             *[f'sampled_trees_{pk}' for pk in surveys], 'samples', 'surveys',
             DIGEST_PARCELS, *BOSCO_TREE_DIGESTS, 'audit',
@@ -1719,7 +1723,9 @@ def tree_csv_import_view(request):
         return warning_response(warnings)
 
     begin_nonce_write(request)
-    counts = csv_trees.apply(survey, parsed)
+    with transaction.atomic():
+        counts = csv_trees.apply(survey, parsed)
+        tree_history.record_import(survey, request.user, counts['n_trees'])
 
     return success_response(
         request, body,
@@ -1758,13 +1764,13 @@ def survey_delete_view(request, survey_id: int):
         survey.delete()
         mark_stale(
             f'sampled_trees_{survey_id}', 'samples', 'surveys', 'grids',
-            DIGEST_PARCELS, *BOSCO_DENDROMETRY_DIGESTS, 'audit',
+            DIGEST_PARCELS, DIGEST_PRESERVED_TREES, *BOSCO_DENDROMETRY_DIGESTS, 'audit',
         )
     return success_response(
         request, body,
         data_id='surveys', row_id=survey_id,
         deletes=[row_delete('surveys', survey_id)],
-        invalidates={FIELD_DATA_IDS: [DIGEST_PARCELS, *BOSCO_DENDROMETRY_DIGESTS]},
+        invalidates={FIELD_DATA_IDS: [DIGEST_PARCELS, DIGEST_PRESERVED_TREES, *BOSCO_DENDROMETRY_DIGESTS]},
     )
 
 

@@ -1,6 +1,10 @@
 """One frozen, parent-bound history event per tree operation."""
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
+from simple_history.signals import pre_create_historical_record
+
 from apps.base.history import record_operation
-from apps.base.models import HarvestPlanItem, Region, Tree, TreeMark, TreeSample
+from apps.base.models import HarvestPlanItem, Region, Sample, Survey, Tree, TreeMark, TreeSample
 from apps.base.tree_recalculation import snapshot_values
 
 
@@ -95,3 +99,24 @@ def record_delete(parent, user, changes):
         ids = {change['before']['tree_id'] for change in changes}
         removed = sorted(ids - set(Tree.objects.filter(pk__in=ids).values_list('pk', flat=True)))
     record(parent, user, changes, action='-', deleted_trees=removed)
+
+
+@receiver(pre_delete, sender=Survey)
+def capture_survey(sender, instance, using, **kwargs):
+    # The deletion record itself is written after Django removes child rows.
+    visits = Sample.objects.using(using).filter(survey=instance).order_by('pk')
+    instance._audit_visits = [
+        {'id': pk, 'date': date.isoformat(), 'area_id': area, 'area': number}
+        for pk, date, area, number in visits.values_list('pk', 'date', 'sample_area_id', 'sample_area__number')
+    ]
+    rows = TreeSample.objects.using(using).filter(sample__survey=instance).select_related(*SAMPLE_RELATIONS)
+    instance._audit_samples = deletions(rows.order_by('pk').iterator(chunk_size=500))
+
+
+@receiver(pre_create_historical_record, sender=Survey.history.model)
+def attach_survey(sender, instance, history_instance, **kwargs):
+    if history_instance.history_type == '-' and instance._audit_visits:
+        history_instance.sample_changes = instance._audit_samples
+        history_instance.audit_context['trees'] = {
+            'action': '-', 'count': len(instance._audit_samples), 'visits': instance._audit_visits,
+        }

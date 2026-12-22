@@ -25,7 +25,7 @@ from django.utils.cache import get_conditional_response
 from django.utils.http import http_date
 from django.views.decorators.http import require_GET, require_POST
 
-from apps.base import csv_parcels
+from apps.base import csv_parcels, tree_history
 from apps.base.auth import require_writer
 from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.idempotency import begin_nonce_write
@@ -877,6 +877,7 @@ def pai_save_view(request):
                     html=_render_pai_form(request, fresh_pai.id),
                 )
             tree = pai.tree
+            before = tree_history.snapshot(pai)
             affected_survey_ids.update(
                 TreeSample.objects.filter(tree=tree)
                 .values_list('sample__survey_id', flat=True)
@@ -903,6 +904,7 @@ def pai_save_view(request):
             pai.note = values[FIELD_NOTE]
             pai.version += 1
             pai.save()
+            tree_history.record_edit(pai.parcel.region, request.user, pai, before)
         affected_survey_ids.update(
             TreeSample.objects.filter(tree=tree)
             .values_list('sample__survey_id', flat=True)
@@ -957,7 +959,7 @@ def pai_delete_view(request, *, preview=False):
         # A physical tree can also have earlier observations without a PAI number.
         tree_ids = {pai.tree_id for pai in selected}
         history = list(TreeSample.objects.filter(tree_id__in=tree_ids)
-                       .select_related('sample__survey', 'tree', 'parcel').order_by('pk'))
+                       .select_related(*tree_history.SAMPLE_RELATIONS).order_by('pk'))
         if any(ts.parcel.region_id != region_id for ts in history):
             return validation_error([S.ERR_PAI_MULTIPLE_REGIONS])
         # An edit may have given a tree a second parcel/number in the current list.
@@ -980,8 +982,10 @@ def pai_delete_view(request, *, preview=False):
         if body.get(FIELD_CHECKSUM) != checksum:
             return validation_error([S.ERR_PAI_HISTORY_CHANGED])
 
+        changes = tree_history.deletions(history)
         TreeSample.objects.filter(tree_id__in=tree_ids).delete()
         Tree.delete_unreferenced(tree_ids)
+        tree_history.record_delete(history[0].parcel.region, request.user, changes)
         _mark_pai_tree_write_stale(surveys)
         return success_response(
             request, body, data_id=DIGEST_PRESERVED_TREES,
