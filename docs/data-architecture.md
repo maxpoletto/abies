@@ -65,7 +65,7 @@ A small table tracks staleness:
 
 Write path: after a successful save, the view marks affected digests as stale:
 `UPDATE digest_status SET stale = TRUE, dirty_seq = dirty_seq + 1 WHERE
-name IN (...)`. This is the only write-path cost.  `dirty_seq` is a
+name IN (...)`. The `dirty_seq` field is a
 monotonic token; the read path uses it to detect a write that landed mid
 regeneration (see below).
 
@@ -108,7 +108,8 @@ write/digest pair.
 Read path (conditional GET for a digest):
 1. Check stale flag for the requested digest (one PK lookup).
 2. If stale (or the file is absent), regenerate the digest:
-   a. Snapshot `dirty_seq` for the digest.
+   a. Acquire the digest's exclusive file lock, recheck staleness and
+      snapshot `dirty_seq`. A reader can reuse a file built while it waited.
    b. Generate the digest and write it to a temp file (gzip-compressed).
    c. `os.rename()` the temp file to the digest path (POSIX-atomic).
    d. Clear the stale flag *only if no write intervened*: `UPDATE
@@ -128,9 +129,10 @@ Read path (conditional GET for a digest):
 
    The file is renamed into place (c) *before* the flag is cleared (d), so an
    interrupted generation leaves a complete file and may over-report staleness.
-   This assumes serialized generation, as with the current single synchronous
-   Gunicorn worker. Cross-process generation ownership (including concurrent
-   management commands) is a separate prerequisite for adding workers.
+   The lock stays held through the conditional update. Both lazy reads
+   and `make digest` use the same lock file beside each digest, so a late
+   publisher cannot overwrite a newer generation. Clean reads and rebuilds
+   of other digests proceed independently.
 
 3. Open the published file and compute its quoted SHA-256 ETag over the gzip
    bytes. Compare `If-None-Match` with that ETag: a match returns 304; otherwise

@@ -18,6 +18,7 @@ import os
 import tempfile
 from datetime import timezone as dt_timezone
 from decimal import Decimal
+from io import TextIOWrapper
 from pathlib import Path
 
 from django.conf import settings
@@ -32,6 +33,7 @@ from apps.base.dendrometry import (
 from apps.base.http import CACHE_NO_STORE, conditional_file_response
 from apps.base.models import DigestStatus, region_cadastral_areas, render_flag_note
 from apps.base.numparse import float_or_none
+from apps.base.runtime_snapshot import runtime_snapshot_lock
 from apps.base.selectors import (
     active_or_default_harvest_plan, active_or_default_survey_ids,
     height_plot_survey_ids,
@@ -67,8 +69,10 @@ def _write_gzip_json(data: dict, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=dest.parent, suffix='.tmp')
     try:
-        with gzip.open(os.fdopen(fd, 'wb'), 'wt', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+        # The same rows should yield the same ETag, even after invalidation.
+        with os.fdopen(fd, 'wb') as raw, gzip.GzipFile(filename='', fileobj=raw, mode='wb', mtime=0) as stream:
+            with TextIOWrapper(stream, encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
         os.rename(tmp, dest)
     except BaseException:
         try:
@@ -155,16 +159,21 @@ def _resolve_generator(name: str):
     return None
 
 
-def _regenerate_if_stale(name: str) -> tuple[Path, bool]:
-    """Return ``(path, regenerated)`` for *name*'s digest."""
+def regenerate_if_stale(name: str, *, force=False) -> Path:
+    """Serialize publishers of the same file while allowing normal reads."""
     dest = _dest(name)
     gen = _resolve_generator(name)
     if gen is None:
         raise ValueError(f'unknown digest: {name!r}')
-    status, _ = DigestStatus.objects.get_or_create(name=name)
-    regenerated = status.stale or not dest.exists()
-    if regenerated:
-        seq = status.dirty_seq
+
+    status, _ = DigestStatus.objects.get_or_create(name=name, defaults={'stale': True})
+    if not force and not status.stale and dest.exists():
+        return dest
+    # Lock a stable sibling, since the digest itself is replaced by rename.
+    with runtime_snapshot_lock(dest.parent / f'{name}.lock', exclusive=True):
+        status.refresh_from_db()
+        if not force and not status.stale and dest.exists():
+            return dest
         gen()
         # Compare-and-swap on the token snapshotted *before* generating: a
         # write that marked the digest stale while we were generating bumped
@@ -172,13 +181,8 @@ def _regenerate_if_stale(name: str) -> tuple[Path, bool]:
         # forcing the next read to regenerate against the newer data.  The
         # file was renamed into place atomically before this clear, so a
         # crash here over-reports staleness but never serves a stale digest.
-        DigestStatus.objects.filter(name=name, dirty_seq=seq).update(stale=False)
-    return dest, regenerated
-
-
-def regenerate_if_stale(name: str) -> Path:
-    """Return the path to *name*'s digest, regenerating first if stale."""
-    return _regenerate_if_stale(name)[0]
+        DigestStatus.objects.filter(name=name, dirty_seq=status.dirty_seq).update(stale=False)
+    return dest
 
 
 def serve_digest(request, name: str):
@@ -1799,12 +1803,12 @@ def generate_all() -> None:
     """
     from apps.base.models import Survey, TreeMark
 
-    for name, gen in _GENERATORS.items():
-        gen()
+    for name in _GENERATORS:
+        regenerate_if_stale(name, force=True)
     for survey_id in Survey.objects.values_list('id', flat=True):
-        generate_sampled_trees_for_survey(survey_id)
+        regenerate_if_stale(f'{_DYNAMIC_PREFIX_SAMPLED_TREES}{survey_id}', force=True)
     item_ids = (TreeMark.objects
                 .values_list('harvest_plan_item_id', flat=True)
                 .distinct())
     for item_id in item_ids:
-        generate_mark_trees_for_item(item_id)
+        regenerate_if_stale(f'{_DYNAMIC_PREFIX_MARK_TREES}{item_id}', force=True)

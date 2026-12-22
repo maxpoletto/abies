@@ -1,6 +1,8 @@
 """HTTP validators must identify the actual published digest, not its second."""
 
+import fcntl
 import gzip
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -14,6 +16,48 @@ from apps.base.models import DigestStatus, HarvestPlan
 pytestmark = pytest.mark.django_db
 URL = '/api/piano-di-taglio/plans/data/'
 FROZEN_MTIME = 1700000000.125
+
+
+@pytest.mark.parametrize('name', ['audit', 'prelievi'])
+@pytest.mark.parametrize('force', [False, True])
+def test_only_one_publisher_can_replace_a_digest(settings, name, force, monkeypatch):
+    """A second process cannot publish between reading rows and clearing stale."""
+    seen = []
+
+    def generate():
+        with (settings.DIGEST_DIR / f'{name}.lock').open('a+b') as other:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        seen.append(name)
+        digests._write_gzip_json({'rows': []}, digests._dest(name))
+
+    settings.DIGEST_DIR.mkdir(exist_ok=True)
+    monkeypatch.setitem(digests._GENERATORS, name, generate)
+    digests.mark_stale(name)
+    if force:
+        digests.generate_all()
+    else:
+        digests.regenerate_if_stale(name)
+    assert seen == [name]
+    assert not DigestStatus.objects.get(name=name).stale
+
+
+def test_waiting_reader_rechecks_status_and_uses_winners_file(monkeypatch):
+    name = 'audit'
+    digests.mark_stale(name)
+
+    @contextmanager
+    def after_other_publisher(path, *, exclusive):
+        assert exclusive
+        digests.mark_stale(name)
+        digests._write_gzip_json({'rows': ['winner']}, digests._dest(name))
+        DigestStatus.objects.filter(name=name).update(stale=False)
+        yield
+
+    monkeypatch.setattr(digests, 'runtime_snapshot_lock', after_other_publisher)
+    monkeypatch.setitem(digests._GENERATORS, name, lambda: pytest.fail('rebuilt clean file'))
+    path = digests.regenerate_if_stale(name)
+    assert json.loads(gzip.decompress(path.read_bytes()))['rows'] == ['winner']
 
 
 @pytest.fixture
