@@ -96,6 +96,10 @@ def event_context(instance, user):
 def freeze_context(sender, instance, history_instance, history_user, **kwargs):
     if isinstance(history_instance, HistoryContext):
         history_instance.audit_context = event_context(instance, history_user)
+        if instance._meta.label_lower == 'base.user':
+            history_instance.password_changed = getattr(instance, '_audit_password_changed', False)
+        if instance._meta.label_lower == 'base.satellitecredentials':
+            history_instance.audit_context['configured'] = bool(instance.encrypted_secret)
 
 
 @receiver(post_create_historical_record)

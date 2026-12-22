@@ -98,6 +98,9 @@ tree heights, volumes and masses remain unchanged by reference edits.
     account locks and rejects stale forms before any account mutations.
   - Direct bulk/queryset updates bypass `save()`;
     any account-changing bulk writer must advance the version explicitly.
+  - Partial saves refresh untouched account fields under the write lock.
+    `base_historicaluser` records the Boolean `password_changed` and excludes
+    the password field. A `last_login`-only save creates no history.
 
 - site_settings: singleton runtime settings row.
   - `default_landing_page` is the blank-or-same-site app URL used when a user

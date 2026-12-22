@@ -863,7 +863,8 @@ def users_save(request):
             user.login_method = login_method
             user.is_active = active
             if login_method == LoginMethod.OAUTH:
-                user.set_unusable_password()
+                if user.has_usable_password():
+                    user.set_unusable_password()
             elif pw1:
                 err = _validate_password(pw1, pw2, user)
                 if err:

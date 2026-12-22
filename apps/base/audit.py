@@ -59,6 +59,8 @@ def audit_configs() -> list:
         }),
         (User, S.TABLE_USER, {
             'username': S.LABEL_USERNAME, 'role': S.LABEL_ROLE,
+            'first_name': S.LABEL_FIRST_NAME, 'last_name': S.LABEL_LAST_NAME,
+            'login_method': S.LABEL_LOGIN_METHOD,
             'landing_page': S.LABEL_LANDING_PAGE,
             'is_active': S.COL_ACTIVE,
         }),
@@ -347,11 +349,14 @@ def _format_update(model, prev, current, fields, legacy):
     old_shares = (current.audit_context or {}).get('previous_shares')
     changed = old_shares is not None or any(getattr(prev, key) != getattr(current, key) for key in keys)
     user = model._meta.label_lower == 'base.user'
-    password = user and prev.password != current.password
-    if not (changed or password):
+    password = user and current.password_changed
+    email = user and prev.email != current.email
+    if not (changed or password or email):
         return None
     before = _format_fields(model, prev, fields, legacy, shares=old_shares)
-    after = _format_fields(model, current, fields, legacy) if changed else ''
+    after = _format_fields(model, current, fields, legacy) if changed or email else ''
+    if email:
+        after = _append_audit_note(after, S.AUDIT_EMAIL_CHANGED)
     if password:
         after = _append_audit_note(after, S.PASSWORD_CHANGED)
     return S.AUDIT_UPDATE, before, after
@@ -386,6 +391,8 @@ def _format_fields(model, entry, fields, legacy, *, shares=None):
             if shares[key]:
                 values = ', '.join(f"{part['name']}: {part['percent']}%" for part in shares[key])
                 parts.append(f'{label}: {values}')
+    if context.get('configured') is False:
+        parts.append(S.AUDIT_CREDENTIALS_REMOVED)
     return '; '.join(parts)
 
 

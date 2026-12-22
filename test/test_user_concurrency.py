@@ -171,9 +171,11 @@ def test_user_versions_advance_on_ordinary_saves_but_not_last_login(writer_user)
     writer_user.save(update_fields=['first_name'])
     writer_user.refresh_from_db()
     assert writer_user.version == 2
+    count = writer_user.history.count()
     update_last_login(None, writer_user)
     writer_user.refresh_from_db()
     assert writer_user.version == 2
+    assert writer_user.history.count() == count
     writer_user.save(update_fields=[])
     writer_user.refresh_from_db()
     assert writer_user.version == 2
@@ -244,6 +246,7 @@ def test_stale_oauth_edit_preserves_provider_identity(admin_client, writer_user)
     assert snapshot() == before
 
 
+@pytest.mark.django_db(transaction=True)
 def test_personal_password_save_preserves_newer_admin_fields(
         admin_client, writer_user, monkeypatch):
     client = Client()
@@ -251,7 +254,16 @@ def test_personal_password_save_preserves_newer_admin_fields(
     original = User.set_password
 
     def concurrent_admin_edit(user, password):
-        assert post(admin_client, payload(user, role=Role.READER)).status_code == 200
+        # The history middleware binds its actor to the current request
+        # context. Use a separate thread just as two live requests would.
+        def change_role(body):
+            try:
+                return post(admin_client, body).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            assert pool.submit(change_role, payload(user, role=Role.READER)).result(timeout=10) == 200
         return original(user, password)
 
     monkeypatch.setattr(User, 'set_password', concurrent_admin_edit)
@@ -263,6 +275,10 @@ def test_personal_password_save_preserves_newer_admin_fields(
     writer_user.refresh_from_db()
     assert writer_user.role == Role.READER
     assert writer_user.check_password('a-new-secure-password99!')
+    saved = writer_user.history.first()
+    assert saved.role == writer_user.role
+    assert saved.password_changed and saved.history_user_id == writer_user.pk
+    assert not hasattr(saved, 'password')
 
 
 @pytest.mark.django_db(transaction=True)

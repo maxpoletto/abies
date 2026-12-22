@@ -141,6 +141,13 @@ class LoginMethod(models.TextChoices):
     OAUTH = 'oauth', 'OAuth'
 
 
+class AccountHistoryDetails(models.Model):
+    password_changed = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+
 class User(AbstractUser):
     version = models.PositiveIntegerField(default=1)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.READER)
@@ -148,25 +155,42 @@ class User(AbstractUser):
         max_length=10, choices=LoginMethod.choices, default=LoginMethod.PASSWORD,
     )
     landing_page = models.CharField(max_length=255, blank=True)
-    history = audit_history()
+    history = audit_history(bases=[AccountHistoryDetails], excluded_fields=['password'])
 
     class Meta(AbstractUser.Meta):
         verbose_name = S.USER
         verbose_name_plural = S.USERS
 
     def save(self, *args, **kwargs):
-        # Authentication's last_login bookkeeping must not stale edit forms.
+        # Authentication bookkeeping is neither a profile edit nor an event.
         fields = kwargs.get('update_fields')
-        if self._state.adding or (fields is not None and set(fields) <= {'last_login'}):
+        if fields is not None:
+            fields = kwargs['update_fields'] = set(fields)
+            if fields == {'last_login'} and not hasattr(self, 'skip_history_when_saving'):
+                return self.save_without_historical_record(*args, **kwargs)
+        if self._state.adding or (fields is not None and fields <= {'last_login'}):
             return super().save(*args, **kwargs)
         using = kwargs.get('using') or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
             current = type(self).objects.using(using).filter(pk=self.pk)
             current.update(version=models.F('version') + 1)
-            self.version = current.values_list('version', flat=True).get()
+            stored = current.get()
+            self.version = stored.version
             if fields is not None:
+                # simple-history serializes the whole instance. A concurrent
+                # partial save must not restore stale fields in the snapshot.
+                for field in self._meta.concrete_fields:
+                    if field.attname not in fields:
+                        setattr(self, field.attname, getattr(stored, field.attname))
                 kwargs['update_fields'] = set(fields) | {'version'}
-            return super().save(*args, **kwargs)
+            # Django clears _password for a transparent hash upgrade.
+            self._audit_password_changed = self._password is not None and (
+                fields is None or 'password' in fields
+            )
+            try:
+                return super().save(*args, **kwargs)
+            finally:
+                del self._audit_password_changed
 
     @property
     def can_modify(self) -> bool:
