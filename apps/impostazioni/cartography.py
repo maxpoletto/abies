@@ -12,6 +12,7 @@ from django.views.decorators.gzip import gzip_page
 from apps.base.auth import require_writer
 from apps.base import cartography_leases as leases
 from apps.base.digests import mark_stale
+from apps.base.history import record_operation
 from apps.base.idempotency import begin_nonce_write
 from apps.base.models import MapDrawing, MapFeature, MapPointSet, Parcel, Region, RoadType, Survey
 from apps.base.numparse import int_or_none
@@ -221,6 +222,13 @@ def prepare_point_import(body):
     return upload, payload, name
 
 
+def _walk_summary(source):
+    return {
+        'point_set_name': source.name, 'source_id': source.pk, 'region_id': source.region_id,
+        'region': source.region.name, 'point_count': len(source.records),
+    }
+
+
 def import_points(region_id, upload, payload, user, name):
     session = payload['session']
     original_region = session.get('region_id')
@@ -233,7 +241,7 @@ def import_points(region_id, upload, payload, user, name):
     if source.region_id != region_id or source.records != payload['records']:
         raise ValueError(S.IPSO_ERR_IMPORT_CONTEXT_CHANGED)
     result = restore_drawings(source)
-    upload.import_result = {'point_set_name': source.name}
+    upload.import_result = _walk_summary(source)
     claim_upload_import(upload, user, IpsoUploadTargetType.POINT_SET, source.pk)
     mark_stale('audit')
     return {**result, 'source_id': source.pk,
@@ -247,7 +255,7 @@ def check_selection(rows, selected):
         raise ValueError(S.CARTOGRAPHY_STALE)
 
 
-def edit_workspace(region_id, action, body):
+def edit_workspace(region_id, action, body, user):
     if action in ('road-properties', 'road-points', 'remove-road'):
         return edit_road(region_id, action, body)
     if action in ('parcel-properties', 'parcel-boundaries', 'remove-parcel'):
@@ -256,6 +264,9 @@ def edit_workspace(region_id, action, body):
         source = get_object_or_404(MapPointSet, region_id=region_id, pk=int_or_none(body.get('source_id')))
         if action == 'restore':
             return restore_drawings(source)
+        record_operation(source.region, user, {'forgotten_walk': {
+            **_walk_summary(source), 'session_id': source.session_id, 'operator': source.operator,
+        }})
         source.delete()
         return {}
     drawings = MapDrawing.objects.filter(region_id=region_id)
@@ -320,7 +331,7 @@ def change(request, region_id, action):
                 extra = create_drawing(region_id, name, parts)
                 extra[FIELD_WARNINGS] = warnings
             else:
-                extra = edit_workspace(region_id, action, body)
+                extra = edit_workspace(region_id, action, body, request.user)
             if action in ('parcel', 'parcel-boundaries', 'remove-parcel', 'road', 'road-points', 'remove-road'):
                 enqueue(region_id)
             if action in ('parcel-properties', 'remove-parcel'):

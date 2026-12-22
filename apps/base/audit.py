@@ -309,12 +309,19 @@ def append_events(model, table_label, field_labels, events):
         if entry.history_change_reason in (_AUDIT_BASELINE_REASON, ECLASS_DEFAULT_BASELINE):
             continue
         changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
+        context = entry.audit_context or {}
         if changes:
             rendered = _format_fields(model, entry, field_labels, legacy)
             kind = S.AUDIT_SAMPLE_MEASUREMENTS if getattr(entry, 'sample_changes', None) else S.AUDIT_MARK_METADATA
             table, action = table_label, S.AUDIT_UPDATE
             before, after = (_append_audit_note(rendered, _format_audit_tree_changes(changes, side, kind))
                              for side in ('before', 'after'))
+        elif walk := context.get('forgotten_walk'):
+            table, action = S.IPSO_MODE_POINTS_LABEL, S.AUDIT_DELETE
+            before = _append_audit_note(f"{S.IPSO_COL_SESSION}: {walk['session_id']}", _walk_text(walk))
+            if walk['operator']:
+                before = _append_audit_note(before, f"{S.COL_OPERATOR}: {walk['operator']}")
+            after = ''
         else:
             row = _event_values(model, entry, prev, field_labels, legacy)
             if row is None:
@@ -330,6 +337,11 @@ def append_events(model, table_label, field_labels, events):
 
 def _event_values(model, entry, prev, fields, legacy):
     ht = entry.history_type
+    if (ht == '~' and model._meta.label_lower == 'base.observation'
+            and ((prev and prev.archived != entry.archived) or (entry.audit_context or {}).get('observation'))):
+        action = S.AUDIT_ARCHIVE if entry.archived else S.AUDIT_RESTORE
+        return (action, _format_fields(model, prev, fields, legacy) if prev else '',
+                _format_fields(model, entry, fields, legacy))
     if ht == '~' and prev is not None:
         return _format_update(model, prev, entry, fields, legacy)
     text = _format_fields(model, entry, fields, legacy)
@@ -366,6 +378,14 @@ def _append_audit_note(text, note):
     return '; '.join(filter(None, (text, note)))
 
 
+def _walk_text(result):
+    name = result['point_set_name']
+    if 'source_id' not in result:
+        return name
+    return (f"{name} (#{result['source_id']}); {S.COL_REGION}: {result['region']}; "
+            f"{S.AUDIT_POINTS}: {result['point_count']}")
+
+
 def _format_fields(model, entry, fields, legacy, *, shares=None):
     parts = []
     refs = reference_fields(model)
@@ -393,6 +413,21 @@ def _format_fields(model, entry, fields, legacy, *, shares=None):
                 parts.append(f'{label}: {values}')
     if context.get('configured') is False:
         parts.append(S.AUDIT_CREDENTIALS_REMOVED)
+    if observation := context.get('observation'):
+        categories = ', '.join(item['name'] for item in observation['categories'])
+        photos = ', '.join(f"#{item['id']}" for item in observation['photos'])
+        if categories:
+            parts.append(f'{S.COL_OBSERVATION_CATEGORIES}: {categories}')
+        if photos:
+            parts.append(f'{S.COL_PHOTO_COUNT}: {photos}')
+    if model._meta.label_lower == 'ipso.ipsoupload':
+        result = entry.import_result or {}
+        if result.get('point_set_name'):
+            parts.append(_walk_text(result))
+        if 'imported' in result and not result.get('excluded_count'):
+            parts.append(S.AUDIT_IMPORTED_COUNT.format(result['imported']))
+        if skipped := result.get('skipped_duplicates'):
+            parts.append(S.AUDIT_IPSO_SKIPPED.format(skipped))
     return '; '.join(parts)
 
 

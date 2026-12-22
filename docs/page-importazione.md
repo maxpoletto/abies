@@ -158,6 +158,13 @@ result, terminal session state and retry receipt commit together. If the write
 fails, none of that accepted subset remains imported. The original staged JSON
 and files remain until an administrator explicitly deletes the upload.
 
+[Controllo](page-controllo.md) records a completed upload, mode changes,
+review outcomes and inbox deletion. A tree import records counts on the
+upload. Individual additions have no separate audit event. An imported
+walk keeps its chosen name and destination compresa in the history.
+Forgetting the saved source in Cartografia creates a separate deletion
+event, including after inbox cleanup.
+
 The recovery CSV contains only excluded rows. Its columns use the normal
 Martellate or sample CSV format and add **Riga Ipso**, **Motivi esclusione**, and
 **Dati originali Ipso**. The last column preserves the complete original JSON

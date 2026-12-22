@@ -145,6 +145,10 @@ Writers can archive active observations or restore archived ones. A mixed
 selection disables that action. **Elimina** lists the selected records for
 confirmation before deleting them and their photos.
 
+[Controllo](page-controllo.md) identifies each archived, restored or deleted
+observation with its categories and photo IDs. Historical rows retain photo
+checksums and metadata. Restoring deleted image files requires a backup.
+
 Writers see a `+ Aggiungi` button. Clicking it opens the standard modal form
 `Nuova osservazione` with the current region fixed and lat/lon blank. Clicking a
 blank point on the map in observations mode opens the same modal with lat/lon

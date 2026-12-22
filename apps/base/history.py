@@ -2,9 +2,12 @@
 from functools import cache
 
 from django.db import models
+from django.db.models.signals import pre_delete, pre_save
 from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 from simple_history.signals import post_create_historical_record, pre_create_historical_record
+
+from config.constants import FIELD_ARCHIVED
 
 
 class HistoryContext(models.Model):
@@ -92,6 +95,30 @@ def event_context(instance, user):
     return context
 
 
+def record_operation(parent, user, context, *, created=False, **details):
+    """Record a complete operation once the parent and children are in place."""
+    if user is None:
+        user = parent.history.model.get_default_history_user(parent)
+    parent.history.bulk_history_create(
+        [parent], update=not created, default_user=user,
+        custom_historical_attrs={'audit_context': {**event_context(parent, user), **context}, **details},
+    )
+    # bulk_history_create bypasses both simple-history signals.
+    _invalidate(parent._state.db)
+
+
+@receiver(pre_save, sender='base.Observation')
+@receiver(pre_delete, sender='base.Observation')
+def capture_observation(sender, instance, using, signal, update_fields=None, **kwargs):
+    if signal is pre_save and FIELD_ARCHIVED not in (update_fields or ()):
+        return
+    instance._audit_observation = {
+        'categories': list(instance.categories.using(using).order_by('pk').values('id', 'name')),
+        'photos': list(instance.photos.using(using).order_by('pk').values(
+            'id', 'checksum', 'content_type', 'size_bytes')),
+    }
+
+
 @receiver(pre_create_historical_record)
 def freeze_context(sender, instance, history_instance, history_user, **kwargs):
     if isinstance(history_instance, HistoryContext):
@@ -100,6 +127,9 @@ def freeze_context(sender, instance, history_instance, history_user, **kwargs):
             history_instance.password_changed = getattr(instance, '_audit_password_changed', False)
         if instance._meta.label_lower == 'base.satellitecredentials':
             history_instance.audit_context['configured'] = bool(instance.encrypted_secret)
+        if hasattr(instance, '_audit_observation'):
+            history_instance.audit_context['observation'] = instance._audit_observation
+            del instance._audit_observation
 
 
 @receiver(post_create_historical_record)

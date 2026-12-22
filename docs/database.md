@@ -183,6 +183,9 @@ run these migrations. See [Ipso integration](ipso-abies.md#server-and-mobile-sto
 
   - For the `points` mode, `work_package_id` displays the point-set name and
     `record_count` counts explicit points and contiguous trace segments.
+    On import, `import_result` stores the chosen name, source ID, compresa
+    ID and name, and the total GPS point count. A trace with four positions
+    and one separate point gives two inbox rows and five GPS points.
   - `category_ids` holds the distinct observation category IDs in the staged
     records. Settings uses them to protect categories awaiting import. For a
     legacy observation upload, it reads the verified staged payload.
@@ -312,8 +315,9 @@ run these migrations. See [Ipso integration](ipso-abies.md#server-and-mobile-sto
     upload/import provenance without making observation rows depend on the
     lifecycle of `ipso_upload` rows. Non-empty `import_fingerprint` values are
     unique for idempotent imports.
-  - Rows are history-tracked and appear in Controllo. Category join rows and
-    photo metadata rows are not audited separately.
+  - Rows are history-tracked and appear in Controllo. Archive, restore and
+    deletion events include assigned category IDs and names, plus photo
+    IDs, checksums, content types and sizes. Images live in the media store.
 
 - observation_category_assignment: (id:int, observation_id:int,
   category_id:int)
