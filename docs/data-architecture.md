@@ -47,10 +47,11 @@ a write transaction with the normal nonce receipt. See
 [hypsometry](hypsometry.md#reviewed-batch-imports) for the preservation and
 concurrency contracts.
 
-The read-only audit digest is an identity exception: its `row_id` is a stable
-`<model-label>:<history-id>` string, rather than a mutable domain row's integer
-key. Its timestamp retains UTC microseconds for sorting/export; a separate
-hidden label supplies local display time. See [Controllo](page-controllo.md).
+The read-only [Controllo](page-controllo.md) table uses a stable
+`<model-label>:<history-id>` event key. Its timestamp retains UTC microseconds
+for sorting and export. A hidden label supplies the local display time.
+The default digest covers the most recent 90 calendar days. The full history
+and individual tree-operation breakdowns are separate requests.
 
 ### JSON digest regeneration
 
@@ -75,6 +76,13 @@ the mutation can leave an old file permanently marked fresh. Import/clear
 services own their invalidation inside their atomic operation; callers must
 not defer it until after the service commits. A nonce adds its replay receipt
 to this same unit; it is not a prerequisite for mutation/invalidation atomicity.
+
+In the domain tables below and in the page guides, `audit` invalidation
+covers both `audit` and `audit_recent`. The history signal and the shared
+batch writer invalidate existing audit files even when a write originates
+outside an HTTP view. Only `audit_recent` sets `as_of`. Its stored local date
+must match today, so the first read after midnight advances the cutoff even
+on days with no writes.
 
 Dynamic families (`sampled_trees_<survey-id>` and
 `mark_trees_<item-id>`) use `mark_stale_prefixes()`. It updates every existing

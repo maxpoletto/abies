@@ -10,12 +10,13 @@ from apps.base.audit import tree_text
 from apps.base.digests import serve_digest
 from apps.base.models import HarvestPlanItem, Region, Survey
 from config import strings as S
-from config.constants import COLUMNS, ROW_ID, ROWS
+from config.constants import COLUMNS, DIGEST_AUDIT_RECENT, ROW_ID, ROWS
 
 
 @login_required
 def data_view(request):
-    return serve_digest(request, 'audit')
+    """Load the full history only on explicit request."""
+    return serve_digest(request, 'audit' if request.GET.get('all') == '1' else DIGEST_AUDIT_RECENT)
 
 
 _TREE_EVENTS = {

@@ -1,5 +1,6 @@
 /* Controllo page — domain-specific styles. */
 
+.table-toolbar-search:has(.audit-range) { flex-wrap: wrap; }
 .col-audit-value .btn { display: block; margin-top: 4px; }
 .modal:has(.audit-details) { max-width: 1050px; }
 

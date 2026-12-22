@@ -7,7 +7,7 @@ from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 from simple_history.signals import post_create_historical_record, pre_create_historical_record
 
-from config.constants import FIELD_ARCHIVED
+from config.constants import DIGEST_AUDIT_RECENT, FIELD_ARCHIVED
 
 
 class HistoryContext(models.Model):
@@ -146,6 +146,6 @@ def _invalidate(using):
 
     # An in-flight builder already has a status row and observes every
     # later dirty mark. There is no file to invalidate before first use.
-    DigestStatus.objects.using(using).filter(name='audit').update(
+    DigestStatus.objects.using(using).filter(name__in=('audit', DIGEST_AUDIT_RECENT)).update(
         stale=True, dirty_seq=models.F('dirty_seq') + 1,
     )

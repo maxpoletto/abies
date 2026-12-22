@@ -15,28 +15,43 @@ import {
 import * as S from '../../base/js/strings.js';
 import { auditColumnDefs } from './columns.js';
 
-const DATA_ID = 'audit';
-const DATA_URL = '/api/controllo/data/';
 const PAGE_PATH = '/controllo';
 const CSS_URL = '/static/controllo/css/controllo.css';
 const DEFAULT_SORT = { column: S.COL_TIMESTAMP, ascending: false };
 
 let table = null;
+let page = null;
+let includeOlder = false;
 
-cache.register(DATA_ID, DATA_URL);
+cache.register('audit', '/api/controllo/data/');
+cache.register('audit_all', '/api/controllo/data/?all=1');
 
-const page = createPage({
-  cssUrl: CSS_URL,
-  dataIds: [DATA_ID],
-  mount: buildPage,
-  unmount: destroyPage,
-  onQueryChange: applyParams,
-  onUpdate: [[DATA_ID, data => table?.setData(data)]],
-});
+export function mount(params) {
+  includeOlder = params.all === '1';
+  const id = includeOlder ? 'audit_all' : 'audit';
+  page = createPage({
+    cssUrl: CSS_URL,
+    dataIds: [id],
+    mount: buildPage,
+    onUpdate: [[id, data => { if (data) table?.setData(data); }]],
+  });
+  return page.mount(params);
+}
 
-export const mount = page.mount;
-export const unmount = page.unmount;
-export const onQueryChange = page.onQueryChange;
+export function unmount() {
+  page?.unmount();
+  page = null;
+  table?.destroy();
+  table = null;
+}
+
+export function onQueryChange(params) {
+  if (includeOlder !== (params.all === '1')) {
+    unmount();
+    return mount(params);
+  }
+  applyTableState(table, readTableState(params), DEFAULT_SORT);
+}
 
 function auditTable(container, digest, csvFilename, options) {
   return new TableWrapper({
@@ -59,6 +74,11 @@ function buildPage(el, params, data) {
     onSort: () => syncURL(),
     onSearch: () => syncURL(),
   });
+  const range = cloneTemplate('tmpl-audit-range');
+  const toggle = range.querySelector('input');
+  toggle.checked = includeOlder;
+  toggle.addEventListener('change', () => syncURL(toggle.checked));
+  el.querySelector('.table-search').after(range);
 }
 
 async function showDetails(id) {
@@ -78,16 +98,9 @@ async function showDetails(id) {
   }
 }
 
-function destroyPage() {
-  if (table) { table.destroy(); table = null; }
-}
-
-function applyParams(params) {
-  applyTableState(table, readTableState(params), DEFAULT_SORT);
-}
-
-function syncURL() {
+function syncURL(all = includeOlder) {
   const params = new URLSearchParams();
+  if (all) params.set('all', '1');
   writeTableState(params, table);
   navigateWithParams(PAGE_PATH, params);
 }

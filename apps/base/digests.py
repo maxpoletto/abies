@@ -16,6 +16,7 @@ import logging
 import math
 import os
 import tempfile
+from datetime import datetime, time, timedelta
 from io import TextIOWrapper
 from pathlib import Path
 
@@ -39,7 +40,7 @@ from apps.base.selectors import (
 )
 from config import strings as S
 from config.constants import (
-    FIELD_AUDIT_DETAILS,
+    AUDIT_DAYS, DIGEST_AUDIT_RECENT, FIELD_AUDIT_DETAILS,
     COL_COPPICE, COL_PARCEL_ID, COL_REGION_ID, COL_SPECIES_ID,
     COL_SURVEY_ID, COL_TREE_ID, DIGEST_FUTURE_PRODUCTION, DIGEST_HYPSO_PARAMS,
     DIGEST_PARCELS,
@@ -92,6 +93,8 @@ def mark_stale(*names: str) -> None:
     in flight cannot clear the flag this mark sets: its compare-and-swap is
     keyed on the `dirty_seq` it snapshotted before generating (see
     `regenerate_if_stale`)."""
+    if 'audit' in names:
+        names = (*names, DIGEST_AUDIT_RECENT)
     for name in names:
         updated = DigestStatus.objects.filter(name=name).update(
             stale=True, dirty_seq=F('dirty_seq') + 1,
@@ -165,14 +168,19 @@ def regenerate_if_stale(name: str, *, force=False) -> Path:
     if gen is None:
         raise ValueError(f'unknown digest: {name!r}')
 
+    def current():
+        return (not force and not status.stale and dest.exists()
+                and (name != DIGEST_AUDIT_RECENT or status.as_of == timezone.localdate()))
+
     status, _ = DigestStatus.objects.get_or_create(name=name, defaults={'stale': True})
-    if not force and not status.stale and dest.exists():
+    if current():
         return dest
     # Lock a stable sibling, since the digest itself is replaced by rename.
     with runtime_snapshot_lock(dest.parent / f'{name}.lock', exclusive=True):
         status.refresh_from_db()
-        if not force and not status.stale and dest.exists():
+        if current():
             return dest
+        day = timezone.localdate() if name == DIGEST_AUDIT_RECENT else None
         gen()
         # Compare-and-swap on the token snapshotted *before* generating: a
         # write that marked the digest stale while we were generating bumped
@@ -180,7 +188,7 @@ def regenerate_if_stale(name: str, *, force=False) -> Path:
         # forcing the next read to regenerate against the newer data.  The
         # file was renamed into place atomically before this clear, so a
         # crash here over-reports staleness but never serves a stale digest.
-        DigestStatus.objects.filter(name=name, dirty_seq=status.dirty_seq).update(stale=False)
+        DigestStatus.objects.filter(name=name, dirty_seq=status.dirty_seq).update(stale=False, as_of=day)
     return dest
 
 
@@ -501,7 +509,12 @@ def generate_species() -> None:
 # Audit digest
 # ---------------------------------------------------------------------------
 
-def generate_audit() -> None:
+def generate_recent_audit() -> None:
+    start = timezone.localdate() - timedelta(days=AUDIT_DAYS - 1)
+    generate_audit(since=timezone.make_aware(datetime.combine(start, time.min)))
+
+
+def generate_audit(*, since=None) -> None:
     """Audit log from django-simple-history across all tracked models."""
     configs = _audit_configs()
 
@@ -516,15 +529,16 @@ def generate_audit() -> None:
 
     events = []
     for model, table_label, field_labels in configs:
-        append_events(model, table_label, field_labels, events)
+        append_events(model, table_label, field_labels, events, since=since)
 
     events.sort(key=lambda event: event[:3], reverse=True)
     rows = [event[3] for event in events]
 
     columns = [ROW_ID, S.COL_TIMESTAMP, S.COL_USER, S.COL_TABLE,
                S.COL_ACTION, S.COL_OLD_VALUE, S.COL_NEW_VALUE, FIELD_TIMESTAMP_LABEL, FIELD_AUDIT_DETAILS]
-    _write_gzip_json({'columns': columns, 'rows': rows}, _dest('audit'))
-    logger.info('audit.json.gz: %s rows', len(rows))
+    name = DIGEST_AUDIT_RECENT if since else 'audit'
+    _write_gzip_json({'columns': columns, 'rows': rows}, _dest(name))
+    logger.info('%s.json.gz: %s rows', name, len(rows))
 
 
 # ---------------------------------------------------------------------------
@@ -1359,6 +1373,7 @@ _GENERATORS: dict[str, callable] = {
     DIGEST_PARCELS: generate_parcels,
     FIELD_SPECIES: generate_species,
     'audit': generate_audit,
+    DIGEST_AUDIT_RECENT: generate_recent_audit,
     'grids': generate_grids,
     'surveys': generate_surveys,
     'sample_areas': generate_sample_areas,

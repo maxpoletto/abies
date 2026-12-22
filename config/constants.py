@@ -27,6 +27,8 @@ COLUMNS  = 'columns'
 ROWS     = 'rows'
 FIELD_TIMESTAMP_LABEL = 'timestamp_label'
 FIELD_AUDIT_DETAILS = 'audit_details'
+DIGEST_AUDIT_RECENT = 'audit_recent'
+AUDIT_DAYS = 90
 
 # Digest IDs.
 DIGEST_PARCELS = 'parcels'

@@ -18,7 +18,13 @@ Mutable domain tables are tracked by django-simple-history and surface in
 the [Controllo audit log](page-controllo.md). Historical rows have a nullable
 `audit_context` JSON field for the actor ID and label, readable reference
 names and operation-specific metadata. Foreign key IDs remain on the
-historical row. Earlier rows can lack event-time names.
+historical row. Earlier rows can lack event-time names. The 90-day download
+window does not remove historical rows.
+
+`DigestStatus` stores each digest's name, `stale` flag, change counter
+(`dirty_seq`) and optional local date (`as_of`). Only `audit_recent` needs
+the date. Its [regeneration check](data-architecture.md#json-digest-regeneration)
+advances the window on the first request of a new day.
 
 ## Species equation identity
 

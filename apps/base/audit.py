@@ -2,8 +2,10 @@
 from collections import defaultdict
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
+from itertools import chain
 
-from django.db.models import Case, F, JSONField, Value, When
+from django.db.models import Case, F, JSONField, Value, When, Window
+from django.db.models.functions import RowNumber
 from django.utils import formats, timezone
 
 from apps.base.history import public_username, reference_fields, reference_label, reference_objects, target_model
@@ -342,8 +344,8 @@ def _actor(entry, legacy):
     return legacy.get((User, entry.history_user_id), '')
 
 
-def append_events(model, table_label, field_labels, events):
-    """Render events in time order so each update has the correct predecessor."""
+def _window(model, since):
+    """Read the selected events and at most one older row per updated subject."""
     history = model.history.order_by('history_date', 'history_id')
     if model._meta.label_lower == 'base.mapfeature':
         history = history.defer('geometry', 'members')
@@ -354,9 +356,25 @@ def append_events(model, table_label, field_labels, events):
                 When(audit_context__trees__count__gt=INLINE_TREES, then=Value(None)),
                 default=F(field), output_field=JSONField(),
             ))
-    entries = list(history)
-    previous = {}
-    legacy = _legacy_labels(model, entries)
+    if since is None:
+        return list(history), {}
+    recent = history.filter(history_date__gte=since)
+    entries = list(recent)
+    if not any(row.history_type == '~' for row in entries):
+        return entries, {}
+    key = model._meta.pk.attname
+    updated = recent.filter(history_type='~').order_by().values(key)
+    older = history.filter(history_date__lt=since, **{f'{key}__in': updated})
+    latest = older.order_by().alias(position=Window(
+        RowNumber(), partition_by=F(key), order_by=[F('history_date').desc(), F('history_id').desc()],
+    )).filter(position=1)
+    return entries, {getattr(row, key): row for row in latest}
+
+
+def append_events(model, table_label, field_labels, events, *, since=None):
+    """Render events in time order so each update has the correct predecessor."""
+    entries, previous = _window(model, since)
+    legacy = _legacy_labels(model, chain(previous.values(), entries))
     for entry in entries:
         # The source key can be singleton_id or region_id. entry.pk is the event.
         pk = getattr(entry, model._meta.pk.attname)
