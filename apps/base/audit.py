@@ -185,7 +185,8 @@ def audit_configs() -> list:
             'superseded_at': S.COL_SUPERSEDED_AT,
         }),
         (HypsoParam, S.TABLE_HYPSO_PARAM, {
-            'param_set_id': S.TABLE_HYPSO_PARAM_SET,
+            'param_set_id': S.TABLE_HYPSO_PARAM_SET, 'source': S.COL_SOURCE,
+            'origin_set_id': S.AUDIT_ORIGIN_SET,
             'region_id': S.COL_REGION, 'species_id': S.COL_SPECIES,
             'func': S.COL_FUNCTION, 'a': S.COL_A, 'b': S.COL_B,
             'n': S.COL_N_REGRESSION, 'r2': S.COL_R2,
@@ -345,6 +346,10 @@ def _event_values(model, entry, prev, fields, legacy):
     if ht == '~' and prev is not None:
         return _format_update(model, prev, entry, fields, legacy)
     text = _format_fields(model, entry, fields, legacy)
+    if (ht == '~' and model._meta.label_lower == 'base.terraindataset'
+            and entry.audit_context is None and entry.version == 1 and entry.current_revision_id):
+        # Earlier imports wrote the first snapshot only after attaching revision 1.
+        return S.AUDIT_INSERT, '', text
     if ht == '-':
         if model._meta.label_lower == 'prelievi.harvest':
             text = _append_audit_note(text, _format_audit_harvest_species(entry))
@@ -413,6 +418,8 @@ def _format_fields(model, entry, fields, legacy, *, shares=None):
                 parts.append(f'{label}: {values}')
     if context.get('configured') is False:
         parts.append(S.AUDIT_CREDENTIALS_REMOVED)
+    if surveys := context.get('surveys'):
+        parts.append(f"{S.TABLE_SURVEY}: " + ', '.join(obj['name'] for obj in surveys))
     if observation := context.get('observation'):
         categories = ', '.join(item['name'] for item in observation['categories'])
         photos = ', '.join(f"#{item['id']}" for item in observation['photos'])

@@ -14,6 +14,7 @@ from django.db.models import F
 
 from apps.base.digests import mark_stale
 from apps.base.file_io import fsync_directory
+from apps.base.history import record_operation
 from apps.base.models import TerrainDataset, TerrainDatasetRevision, TerrainSource
 from apps.base.runtime_snapshot import runtime_snapshot_lock
 
@@ -131,6 +132,7 @@ def accept_dataset(name, rasters, metadata, user=None, *, dataset=None, metadata
         else:
             promote(stage, dataset_path(revision))
         with transaction.atomic():
+            created = dataset is None
             if dataset:
                 TerrainDataset.objects.filter(pk=dataset.pk).update(version=F('version'))
                 dataset.refresh_from_db()
@@ -141,8 +143,8 @@ def accept_dataset(name, rasters, metadata, user=None, *, dataset=None, metadata
             revision_record = TerrainDatasetRevision.objects.create(pk=revision, dataset=dataset,
                                                                      rasters=rasters, metadata=metadata)
             dataset.name, dataset.current_revision = name, revision_record
-            dataset._history_user = user
-            dataset.save()
+            dataset.save_without_historical_record()
+            record_operation(dataset, user, {}, created=created)
             if accepted:
                 accepted(dataset)
             mark_stale('audit')

@@ -372,6 +372,7 @@ TABLE_MANNESI_CREDITS = 'Acconti squadre'
 TABLE_IPSO_UPLOAD = 'Caricamento Ipso'
 
 AUDIT_CURRENT_LABEL = '{} (nome attuale)'
+AUDIT_ORIGIN_SET = 'Set di origine'
 AUDIT_YES = 'sì'
 AUDIT_NO = 'no'
 AUDIT_INSERT = 'Inserimento'

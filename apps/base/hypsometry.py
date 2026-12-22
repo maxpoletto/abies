@@ -228,19 +228,22 @@ def replace_active_set(
     from django.db import transaction
     from django.utils import timezone
 
-    from apps.base.models import HypsoParam, HypsoParamSet
-    from apps.base.equations import lock_species
     from apps.base.digests import mark_stale
+    from apps.base.equations import lock_species
+    from apps.base.history import record_operation
+    from apps.base.models import HypsoParam, HypsoParamSet
 
     with transaction.atomic():
         lock_species()
         _archive_active_sets(HypsoParamSet, timezone.now())
-        new_set = HypsoParamSet.objects.create(
+        new_set = HypsoParamSet(
             source=source, min_n=min_n,
             use_for_height_plots=use_for_height_plots,
         )
+        new_set.save_without_historical_record()
         if survey_ids:
             new_set.surveys.set(list(survey_ids))
+        record_operation(new_set, None, {}, created=True)
         for r in rows:
             HypsoParam.objects.create(
                 param_set=new_set, region=r.region, species=r.species,

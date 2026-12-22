@@ -90,6 +90,8 @@ def event_context(instance, user):
             obj = reference_objects(target).filter(pk=instance.target_id).first()
             if obj is not None:
                 refs['target_id'] = reference_label(obj)
+    if instance._meta.label_lower == 'base.hypsoparamset':
+        context['surveys'] = list(instance.surveys.order_by('pk').values('id', 'name'))
     if refs:
         context['refs'] = refs
     return context

@@ -16,6 +16,7 @@ from apps.bosco import map_context, satellite, satellite_grid, satellite_refresh
 from apps.bosco import terrain_builder, terrain_products, terrain_storage
 from apps.bosco.terrain_builder import ensure_ingv as real_ensure_ingv
 from config import strings as S
+from test.audit import changes, read_log
 
 
 pytestmark = pytest.mark.django_db
@@ -23,6 +24,29 @@ pytestmark = pytest.mark.django_db
 
 def polygon(x=16):
     return {'type': 'Polygon', 'coordinates': [[[x, 38], [16.004, 38], [16.004, 38.004], [x, 38.004], [x, 38]]]}
+
+
+def test_manual_refresh_preserves_requester_until_terminal_outcome(
+        client, writer_user, parcels, settings, monkeypatch):
+    client.force_login(writer_user)
+    parcel = parcels[0]
+    MapFeature.objects.create(parcel=parcel, geometry=polygon(), published=True)
+    before = read_log(client)
+    url = f'/api/impostazioni/cartography/{parcel.region_id}/terrain/'
+    assert client.post(url, {}, content_type='application/json').status_code == 202
+    monkeypatch.setattr(satellite_refresh, 'build', lambda *args: (TerrainRefresh.State.CURRENT, {}))
+    results = iter([None, None, object()])
+    monkeypatch.setattr(terrain_builder, 'build', lambda *args: next(results))
+    for attempt in range(3):
+        job = terrain_queue.claim()
+        assert job.requested_by_id == writer_user.pk
+        satellite_refresh.refresh(job, timezone.now())
+    assert TerrainRefresh.objects.get().requested_by_id is None
+    events = changes(client, before, settings, table=S.TERRAIN_REFRESH_AUDIT)
+    assert len(events) == 2
+    assert all(row[S.COL_USER] == writer_user.username for row in events)
+    assert S.TERRAIN_STATE_CURRENT in events[0][S.COL_NEW_VALUE]
+    assert S.TERRAIN_STATE_QUEUED in events[1][S.COL_NEW_VALUE]
 
 
 def test_writer_can_queue_only_published_parcels(client, reader_user, writer_user, parcels):

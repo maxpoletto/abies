@@ -161,7 +161,8 @@ def finish(job, inputs, state, now, *, revision=None, outcomes=(), through=None,
     fields = dict(state=state, source=inputs.source or '', finished_at=now, failure=failure or {},
                   retry_at=now + timedelta(hours=1) if state == State.FAILED else None,
                   searched_through=through or job.searched_through, revision_id=revision or job.revision_id)
-    if current.requested_by:
+    # An internal retry is still part of the original manual request.
+    if current.requested_by and state != State.QUEUED:
         for field, value in fields.items():
             setattr(current, field, value)
         current._history_user = current.requested_by

@@ -32,6 +32,21 @@ def test_defaults_do_not_create_settings_events(writer_client, settings):
     assert event[S.COL_TABLE] == S.TABLE_SITE_SETTINGS
 
 
+def test_contributing_surveys_are_frozen(writer_client, settings):
+    from apps.base import hypsometry
+
+    surveys = [Survey.objects.create(name=name) for name in ('Nord', 'Sud')]
+    before = read_log(writer_client)
+    params = hypsometry.replace_active_set([], source='computed', min_n=10, survey_ids=[s.pk for s in surveys])
+    [created] = changes(writer_client, before, settings)
+    assert 'Nord' in created[S.COL_NEW_VALUE] and 'Sud' in created[S.COL_NEW_VALUE]
+    assert {s['id'] for s in params.history.get().audit_context['surveys']} == {s.pk for s in surveys}
+    surveys[0].name = 'Ovest'
+    surveys[0].save()
+    hypsometry.clear_active_set()
+    assert created in audit(settings)
+
+
 @pytest.mark.parametrize('mark', [True, False])
 def test_batch_display_time(writer_client, marks, measurements, settings, mark):
     before = read_log(writer_client)
