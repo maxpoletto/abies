@@ -7,8 +7,8 @@ from uuid import uuid4
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models, router, transaction
-from simple_history.models import HistoricalRecords
 
+from apps.base.history import audit_history
 from apps.base.map_keys import initial_map_key
 from config import strings as S
 from config.constants import (
@@ -148,7 +148,7 @@ class User(AbstractUser):
         max_length=10, choices=LoginMethod.choices, default=LoginMethod.PASSWORD,
     )
     landing_page = models.CharField(max_length=255, blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta(AbstractUser.Meta):
         verbose_name = S.USER
@@ -183,7 +183,7 @@ class SiteSettings(models.Model):
         max_length=20,
         default=DIAMETER_CLASS_CENTERED,
     )
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.SITE_SETTINGS
@@ -201,7 +201,7 @@ class SatelliteCredentials(TimestampedModel):
     singleton_id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     client_id = models.CharField(max_length=255, blank=True)
     encrypted_secret = models.TextField(blank=True)
-    history = HistoricalRecords(excluded_fields=['client_id', 'encrypted_secret'])
+    history = audit_history(excluded_fields=['client_id', 'encrypted_secret'])
 
     class Meta:
         verbose_name = S.SATELLITE_CREDENTIALS
@@ -212,13 +212,23 @@ class SatelliteCredentials(TimestampedModel):
 # Reference tables
 # ---------------------------------------------------------------------------
 
+class SampleEditHistoryDetails(models.Model):
+    """One survey or regional PAI operation, including its affected measurements."""
+    sample_changes = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
 class Region(TimestampedModel):
     """Forest region (compresa)."""
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     map_key = models.UUIDField(unique=True, editable=False)
-    history = HistoricalRecords(excluded_fields=['map_key'], verbose_name=S.REGION_REVISION,
-                                verbose_name_plural=S.REGION_REVISIONS)
+    history = audit_history(
+        bases=[SampleEditHistoryDetails], excluded_fields=['map_key'],
+        verbose_name=S.REGION_REVISION, verbose_name_plural=S.REGION_REVISIONS,
+    )
 
     def save(self, *args, **kwargs):
         if self._state.adding and self.map_key is None:
@@ -267,7 +277,7 @@ class TerrainRefresh(models.Model):
     terrain_only = models.BooleanField(default=False)
     failure = models.JSONField(default=dict, blank=True)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
-    history = HistoricalRecords(excluded_fields=[
+    history = audit_history(excluded_fields=[
         'source', 'searched_through', 'retry_at', 'revision', 'terrain_revision', 'terrain_only', 'failure', 'requested_by',
     ])
 
@@ -285,7 +295,7 @@ class TerrainDataset(TimestampedModel):
     active = models.BooleanField(default=True)
     current_revision = models.ForeignKey('TerrainDatasetRevision', on_delete=models.PROTECT,
                                          null=True, related_name='+')
-    history = HistoricalRecords(verbose_name=S.TERRAIN_DATASET_REVISION)
+    history = audit_history(verbose_name=S.TERRAIN_DATASET_REVISION)
 
     class Meta:
         verbose_name = S.TERRAIN_DATASET
@@ -361,7 +371,7 @@ class Eclass(TimestampedModel):
     description = models.TextField(blank=True)
     coppice = models.BooleanField(default=False)
     min_harvest_volume = models.IntegerField(default=0)
-    history = HistoricalRecords(verbose_name=S.ECLASS_REVISION,
+    history = audit_history(verbose_name=S.ECLASS_REVISION,
                                 verbose_name_plural=S.ECLASS_REVISIONS)
 
     class Meta:
@@ -383,7 +393,7 @@ class Crew(TimestampedModel):
         verbose_name = S.CREW
         verbose_name_plural = S.CREWS
 
-    history = HistoricalRecords()
+    history = audit_history()
 
     def __str__(self):
         return self.name
@@ -397,7 +407,7 @@ class Tractor(TimestampedModel):
     year = models.IntegerField(null=True, blank=True)
     active = models.BooleanField(default=True)
 
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.TRACTOR
@@ -434,7 +444,7 @@ class Species(TimestampedModel):
         max_length=10, choices=SpeciesType.choices, blank=True, default='',
     )
     active = models.BooleanField(default=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     def save(self, *args, **kwargs):
         adding = self._state.adding
@@ -483,7 +493,7 @@ class VolumeEquation(TimestampedModel):
     b1 = models.DecimalField(max_digits=18, decimal_places=10, null=True, blank=True)
     b2 = models.DecimalField(max_digits=18, decimal_places=10, null=True, blank=True)
     source = models.TextField(blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.VOLUME_EQUATION
@@ -523,7 +533,7 @@ class ObservationCategory(TimestampedModel):
     name = models.CharField(max_length=100, unique=True)
     sort_order = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.OBSERVATION_CATEGORY
@@ -540,7 +550,7 @@ class RoadType(TimestampedModel):
     description = models.TextField(blank=True)
     sort_order = models.IntegerField()
     active = models.BooleanField(default=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.ROAD_TYPE
@@ -576,7 +586,7 @@ class Observation(TimestampedModel):
         ObservationCategory, through='ObservationCategoryAssignment',
         related_name='observations', blank=True,
     )
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.OBSERVATION
@@ -701,7 +711,7 @@ class HarvestPlan(TimestampedModel):
     year_end = models.IntegerField()
     description = models.TextField(blank=True)
     active = models.BooleanField(default=False)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.HARVEST_PLAN
@@ -748,7 +758,7 @@ class Parcel(TimestampedModel):
     harvest_mechanism = models.CharField(max_length=200, blank=True)
     intervention_interval = models.IntegerField(null=True, blank=True)
     standards_per_ha = models.IntegerField(null=True, blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.PARCEL
@@ -785,7 +795,7 @@ class MapFeature(TimestampedModel):
                                blank=True, related_name='map_features')
     geometry = models.JSONField()
     members = models.JSONField(default=dict)
-    history = HistoricalRecords(verbose_name=S.MAP_FEATURE_REVISION,
+    history = audit_history(verbose_name=S.MAP_FEATURE_REVISION,
                                 verbose_name_plural=S.MAP_FEATURE_REVISIONS)
 
     class Meta:
@@ -896,7 +906,7 @@ class HarvestPlanItem(TimestampedModel):
     unhealthy = models.BooleanField(default=False)
     psr = models.BooleanField(default=False)
     note = models.CharField(max_length=255, blank=True)
-    history = HistoricalRecords(bases=[MarkEditHistoryDetails])
+    history = audit_history(bases=[MarkEditHistoryDetails])
 
     class Meta:
         verbose_name = S.HARVEST_PLAN_ITEM
@@ -947,7 +957,7 @@ class HarvestTransition(models.Model):
         max_length=255, blank=True,
         help_text='Typically the regional permit number.',
     )
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.HARVEST_TRANSITION
@@ -974,7 +984,7 @@ class SampleGrid(TimestampedModel):
     """
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.SAMPLE_GRID
@@ -1000,20 +1010,12 @@ class SampleArea(TimestampedModel):
     altitude_m = models.IntegerField(null=True, blank=True)
     r_m = models.IntegerField(default=DEFAULT_RADIUS_M)
     note = models.CharField(max_length=255, blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.SAMPLE_AREA
         verbose_name_plural = S.SAMPLE_AREAS
         unique_together = [('sample_grid', 'parcel', 'number')]
-
-
-class SampleEditHistoryDetails(models.Model):
-    """Frozen before/after measurements for a selected-tree recalculation."""
-    sample_changes = models.JSONField(null=True, blank=True)
-
-    class Meta:
-        abstract = True
 
 
 class Survey(TimestampedModel):
@@ -1029,7 +1031,7 @@ class Survey(TimestampedModel):
     )
     description = models.TextField(blank=True)
     active = models.BooleanField(default=False)
-    history = HistoricalRecords(bases=[SampleEditHistoryDetails])
+    history = audit_history(bases=[SampleEditHistoryDetails])
 
     class Meta:
         verbose_name = S.SURVEY
@@ -1271,7 +1273,7 @@ class HypsoParamSet(TimestampedModel):
     use_for_height_plots = models.BooleanField(default=False)
     superseded_at = models.DateTimeField(null=True, blank=True)
     surveys = models.ManyToManyField(Survey, blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     objects = HypsoParamSetManager()
 
@@ -1300,7 +1302,7 @@ class HypsoParam(TimestampedModel):
     origin_set = models.ForeignKey(
         HypsoParamSet, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
     )
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         verbose_name = S.HYPSO_PARAM
@@ -1316,6 +1318,8 @@ class DigestStatus(models.Model):
     """Tracks whether a pre-computed JSON digest needs regeneration."""
     name = models.CharField(max_length=100, primary_key=True)
     stale = models.BooleanField(default=False)
+    # Time-windowed digests also expire when the local calendar day changes.
+    as_of = models.DateField(null=True)
     # Monotonic token bumped on every staleness mark.  regenerate_if_stale()
     # snapshots it before generating and clears `stale` only if it is
     # unchanged afterwards, so a write that lands mid-generation is never

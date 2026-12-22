@@ -4,8 +4,8 @@ from collections.abc import Iterable
 from decimal import Decimal
 
 from django.db import models
-from simple_history.models import HistoricalRecords
 
+from apps.base.history import audit_history
 from apps.base.models import (
     Crew, HarvestPlanItem, Parcel, Product, Region, Species, TimestampedModel, Tractor,
 )
@@ -78,7 +78,7 @@ class Harvest(TimestampedModel):
     import_fingerprint = models.CharField(
         max_length=67, null=True, blank=True, unique=True,
     )
-    history = HistoricalRecords(bases=[HarvestHistoryDetails])
+    history = audit_history(bases=[HarvestHistoryDetails])
 
     class Meta:
         verbose_name = S.HARVEST

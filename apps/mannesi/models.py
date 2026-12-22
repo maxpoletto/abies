@@ -1,8 +1,8 @@
 """Squadre domain models: team work hours and production credits."""
 
 from django.db import models
-from simple_history.models import HistoricalRecords
 
+from apps.base.history import audit_history
 from apps.base.models import Crew, TimestampedModel
 from config import strings as S
 
@@ -13,7 +13,7 @@ class WorkHour(TimestampedModel):
     crew = models.ForeignKey(Crew, on_delete=models.PROTECT)
     hours = models.DecimalField(max_digits=8, decimal_places=2)
     note = models.TextField(blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         db_table = 'mannesi_hours'
@@ -31,7 +31,7 @@ class ProductionCredit(TimestampedModel):
     crew = models.ForeignKey(Crew, on_delete=models.PROTECT)
     mass_q = models.DecimalField(max_digits=10, decimal_places=2)
     note = models.TextField(blank=True)
-    history = HistoricalRecords()
+    history = audit_history()
 
     class Meta:
         db_table = 'mannesi_credits'

@@ -5,8 +5,8 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import models
-from simple_history.models import HistoricalRecords
 
+from apps.base.history import audit_history
 from config import strings as S
 from config.constants import (
     IPSO_MODE_FREE_SURVEY, IPSO_MODE_MARTELLATE, IPSO_MODE_OBSERVATIONS,
@@ -89,7 +89,7 @@ class IpsoUpload(models.Model):
     # Distinct IDs let Settings protect pending observations without opening photos or upload files.
     category_ids = models.JSONField(null=True)
     region_ids = models.JSONField(null=True)
-    history = HistoricalRecords(excluded_fields=['category_ids', 'point_region_id', 'region_ids'])
+    history = audit_history(excluded_fields=['category_ids', 'point_region_id', 'region_ids'])
 
     class Meta:
         ordering = ['-received_at']

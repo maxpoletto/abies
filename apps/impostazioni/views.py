@@ -644,7 +644,7 @@ def diameter_classes_save(request):
         if settings_obj.diameter_class_mode != mode:
             settings_obj.diameter_class_mode = mode
             settings_obj.save()
-            mark_stale(DIGEST_PARCEL_DENDROMETRY, 'audit')
+            mark_stale(DIGEST_PARCEL_DENDROMETRY)
             mark_stale_prefixes(
                 DIGEST_PREFIX_MARK_TREES, DIGEST_PREFIX_SAMPLED_TREES,
             )

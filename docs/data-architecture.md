@@ -61,7 +61,7 @@ via cache sync from the POST response).
 A small table tracks staleness:
 
     digest_status(name TEXT PRIMARY KEY, stale BOOLEAN DEFAULT FALSE,
-                  dirty_seq INTEGER DEFAULT 0)
+                  dirty_seq INTEGER DEFAULT 0, as_of DATE NULL)
 
 Write path: after a successful save, the view marks affected digests as stale:
 `UPDATE digest_status SET stale = TRUE, dirty_seq = dirty_seq + 1 WHERE
