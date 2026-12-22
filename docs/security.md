@@ -211,9 +211,15 @@ processing do not acquire editing leases.
 
 ## Auditing
 
-The app records audited domain writes using django-simple-history.
-High-volume tree observation rows and selected child/junction tables are
-excluded from history by design; see `docs/page-controllo.md` for the
-coverage contract.
+All authenticated users can search [Controllo](page-controllo.md), export
+either time range and inspect the frozen details of tree operations.
+The server projects selected fields from django-simple-history. Tree edits
+and deletions use one parent event per operation. Read access includes
+historical measurements and field locations, even after deletion.
 
-The audit log is readable and searchable by all users.
+Account history excludes password hashes. The visible log records explicit
+password changes and email changes without publishing credentials or email
+addresses. The underlying account history retains the account's email.
+Copernicus history excludes both credential fields. Backup configuration and
+transfer records remain outside Controllo. The audit log shares the database
+and backups with the records it describes.
