@@ -38,6 +38,14 @@ class HarvestHistoryDetails(models.Model):
         abstract = True
 
 
+def harvest_shares(species, tractors):
+    """Canonical allocations for the parent history, independent of input order."""
+    def parts(pairs):
+        return sorted(({'id': obj.pk, 'name': str(obj), 'percent': pct}
+                       for obj, pct in pairs if pct), key=lambda part: part['id'])
+    return {'species': parts(species), 'tractors': parts(tractors)}
+
+
 class Harvest(TimestampedModel):
     """A single harvest operation by one crew on a given day."""
     date = models.DateField()
@@ -83,6 +91,16 @@ class Harvest(TimestampedModel):
     class Meta:
         verbose_name = S.HARVEST
         verbose_name_plural = S.HARVESTS
+
+    def save_with_shares(self, shares):
+        # The validated junction rows are written immediately after the parent,
+        # in the same transaction. A failed write rolls back the event too.
+        self._audit_shares = shares
+        try:
+            self.save()
+        finally:
+            del self._audit_shares
+        return self
 
     def clean(self):
         from django.core.exceptions import ValidationError

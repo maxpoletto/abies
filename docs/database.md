@@ -465,9 +465,11 @@ explicitly reuses the same `tree_id`.
     diameter 20-40cm". `interval` denotes the harvest interval for coppice
     parcels (nullable for non-coppice).
 
-- parcel_plan_detail: (harvest_plan_id:int, parcel_id:int,
-  harvest_detail_id:int) — PK is (harvest_plan_id, parcel_id)
-  - Maps a harvest detail to a parcel within a plan.
+- parcel_plan_detail: (id:int, harvest_plan_id:int, parcel_id:int,
+  harvest_detail_id:int) with one assignment per plan and parcel.
+  - Maps a harvest detail to a parcel within a plan. The historical
+    assignment records the plan, parcel and rotation. A hidden baseline
+    preserves the first comparison for existing assignments.
 
 ## Operations on specific trees
 
@@ -744,6 +746,10 @@ for coppice parcels there is no per-tree harvest record at all.
   | `harvest_flags_consistency_insert` | BEFORE INSERT | includes all linked item's flags |
   | `harvest_flags_consistency_update` | BEFORE UPDATE OF `damaged, unhealthy, psr, harvest_plan_item_id` | same required flags on update |
 
+- historicalharvest stores the species and equipment allocations in
+  `audit_context`, with IDs, names and integer percentages. An allocation
+  change also captures the replaced rows, including on the first edit of an
+  older harvest.
 - historicalharvest additionally stores `species_masses:json nullable`;
   this field belongs only to the history table, not to `harvest`.
   - On deletion it contains a list of objects with `species_id`,

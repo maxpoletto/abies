@@ -30,7 +30,7 @@ from apps.base.models import (
     Crew, HarvestPlanItem, Parcel, Product, Region, Species, Tractor,
 )
 from apps.prelievi.models import (
-    Harvest, HarvestSpecies, HarvestTractor, harvest_volume_m3,
+    Harvest, HarvestSpecies, HarvestTractor, harvest_shares, harvest_volume_m3,
 )
 from apps.prelievi.harvest_validation import (
     HARVEST_FLAG_LABELS, missing_worksite_flags,
@@ -461,7 +461,7 @@ def apply(parsed: list) -> int:
         ]
 
         harvests = [
-            Harvest.objects.create(
+            Harvest(
                 import_fingerprint=fingerprint,
                 date=r['date'],
                 product=r['product'],
@@ -477,7 +477,7 @@ def apply(parsed: list) -> int:
                 unhealthy=r['unhealthy'],
                 psr=r['psr'],
                 note=r['note'],
-            )
+            ).save_with_shares(harvest_shares(r['species_pcts'], r['tractor_pcts']))
             for fingerprint, r in rows
         ]
 

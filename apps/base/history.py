@@ -26,6 +26,8 @@ def public_username(username, pk):
 
 
 def reference_label(obj):
+    if obj._meta.label_lower == 'base.harvestdetail' and obj.interval is not None:
+        return str(obj.interval)
     if obj._meta.label_lower == 'base.user':
         return obj.get_full_name().strip() or public_username(obj.username, obj.pk)
     if obj._meta.label_lower == 'base.hypsoparamset':

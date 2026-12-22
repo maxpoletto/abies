@@ -969,6 +969,7 @@ class ParcelPlanDetail(models.Model):
     harvest_plan = models.ForeignKey(HarvestPlan, on_delete=models.CASCADE)
     parcel = models.ForeignKey(Parcel, on_delete=models.CASCADE)
     harvest_detail = models.ForeignKey(HarvestDetail, on_delete=models.CASCADE)
+    history = audit_history()
 
     class Meta:
         verbose_name = S.PARCEL_PLAN_DETAIL

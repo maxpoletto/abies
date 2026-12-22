@@ -33,7 +33,7 @@ def audit_configs() -> list:
     """Public field labels for each tracked model, checked against the registry."""
     from apps.base.models import (
         Crew, Eclass, HarvestPlan, HarvestPlanItem, HarvestTransition, HypsoParam, HypsoParamSet,
-        MapFeature, Observation, ObservationCategory, Parcel, Region, RoadType,
+        MapFeature, Observation, ObservationCategory, Parcel, ParcelPlanDetail, Region, RoadType,
         SampleArea, SampleGrid,
         SatelliteCredentials, SiteSettings, Species, Survey, TerrainDataset, TerrainRefresh,
         Tractor, User, VolumeEquation,
@@ -136,10 +136,15 @@ def audit_configs() -> list:
             'harvest_plan_id': S.COL_HARVEST_PLAN,
             'region_id': S.COL_REGION, 'parcel_id': S.COL_PARCEL,
             'state': S.COL_STATE, 'year_planned': S.COL_YEAR_PLANNED,
+            'date_actual': S.AUDIT_DATE_ACTUAL,
             'volume_planned_m3': S.COL_VOLUME_PLANNED,
             'intervention_area_ha': S.COL_INTERVENTION_AREA_HA,
             'damaged': S.FLAG_DAMAGED, 'unhealthy': S.FLAG_UNHEALTHY,
             'psr': S.FLAG_PSR, 'note': S.COL_NOTE,
+        }),
+        (ParcelPlanDetail, S.TABLE_PARCEL_PLAN_DETAIL, {
+            'harvest_plan_id': S.COL_HARVEST_PLAN, 'parcel_id': S.COL_PARCEL,
+            'harvest_detail_id': S.COL_PERIOD_Y,
         }),
         (HarvestTransition, S.TABLE_HARVEST_TRANSITION, {
             'harvest_plan_item_id': S.COL_WORKSITE,
@@ -339,12 +344,13 @@ def _format_update(model, prev, current, fields, legacy):
     keys = list(fields)
     if model._meta.label_lower == 'ipso.ipsoupload':
         keys.append('target_id')
-    changed = any(getattr(prev, key) != getattr(current, key) for key in keys)
+    old_shares = (current.audit_context or {}).get('previous_shares')
+    changed = old_shares is not None or any(getattr(prev, key) != getattr(current, key) for key in keys)
     user = model._meta.label_lower == 'base.user'
     password = user and prev.password != current.password
     if not (changed or password):
         return None
-    before = _format_fields(model, prev, fields, legacy)
+    before = _format_fields(model, prev, fields, legacy, shares=old_shares)
     after = _format_fields(model, current, fields, legacy) if changed else ''
     if password:
         after = _append_audit_note(after, S.PASSWORD_CHANGED)
@@ -355,7 +361,7 @@ def _append_audit_note(text, note):
     return '; '.join(filter(None, (text, note)))
 
 
-def _format_fields(model, entry, fields, legacy):
+def _format_fields(model, entry, fields, legacy, *, shares=None):
     parts = []
     refs = reference_fields(model)
     for key, label in fields.items():
@@ -372,6 +378,14 @@ def _format_fields(model, entry, fields, legacy):
                 if target := target_model(entry.target_type):
                     rendered += ' — ' + _reference(entry, 'target_id', target, legacy)
         parts.append(f'{label}: {rendered}')
+    context = entry.audit_context or {}
+    if shares is None:
+        shares = context.get('shares')
+    if shares:
+        for key, label in (('species', S.COL_SPECIES), ('tractors', S.AUDIT_MACHINERY)):
+            if shares[key]:
+                values = ', '.join(f"{part['name']}: {part['percent']}%" for part in shares[key])
+                parts.append(f'{label}: {values}')
     return '; '.join(parts)
 
 

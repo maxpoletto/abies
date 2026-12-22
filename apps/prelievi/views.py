@@ -51,7 +51,7 @@ from apps.prelievi.harvest_validation import (
     percentages_sum_to_0_or_100, percentages_sum_to_100, valid_harvest_mass,
 )
 from apps.prelievi.models import (
-    Harvest, HarvestSpecies, HarvestTractor, harvest_volume_m3,
+    Harvest, HarvestSpecies, HarvestTractor, harvest_shares, harvest_volume_m3,
 )
 from config import strings as S
 from config.constants import (
@@ -171,8 +171,12 @@ def save_view(request):
         if errors:
             return _validation_error(errors, row_id, request, body)
         parsed[FIELD_VOLUME_M3] = _compute_volume_m3(parsed[FIELD_MASS_Q], sp_pcts)
+        shares = harvest_shares(
+            ((sp, sp_pcts[sp.pk]) for sp in Species.objects.filter(pk__in=sp_pcts)),
+            ((tr, tr_pcts[tr.pk]) for tr in Tractor.objects.filter(pk__in=tr_pcts)),
+        )
         if row_id:
-            result = _update_op(row_id, parsed, body, request)
+            result = _update_op(row_id, parsed, body, request, shares=shares)
             if isinstance(result, JsonResponse):
                 return result
             op, previous_item_id = result
@@ -181,7 +185,7 @@ def save_view(request):
                 if item_id is not None
             )
         else:
-            op = Harvest.objects.create(**parsed)
+            op = Harvest(**parsed).save_with_shares(shares)
             if op.harvest_plan_item_id is not None:
                 affected_item_ids.add(op.harvest_plan_item_id)
 
@@ -698,7 +702,7 @@ def _save_flags_only(request, body, flags):
         )
 
 
-def _update_op(row_id, parsed, body, request):
+def _update_op(row_id, parsed, body, request, *, shares=None):
     """Update an existing Harvest under row lock."""
     version = submitted_version(body)
     op = (Harvest.objects
@@ -725,7 +729,7 @@ def _update_op(row_id, parsed, body, request):
 
     op.version += 1
     try:
-        op.save()
+        op.save_with_shares(shares)
     except IntegrityError as exc:
         # The old SQLite trigger rejects even valid additional harvest flags.
         if str(exc) == 'harvest flags must match linked harvest_plan_item flags':
