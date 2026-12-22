@@ -505,6 +505,8 @@ The intervention totals service locks affected parents in ID order before
 child mutations and aggregate reads. First-mark/first-manual-harvest state and
 total changes share one parent save/history event and one edit-token increment.
 Later total-only writes advance only the clock and preserve metadata forms.
+The associated tree operation or harvest carries the history. A derived
+total alone creates no intervention snapshot.
 Unchanged totals do not save. Marked NULL and actual empty-to-zero semantics
 remain distinct. Digest content ETags still detect total-only changes.
 

@@ -1108,7 +1108,7 @@ class Tree(TimestampedModel):
     coppice = models.BooleanField(default=False)
     # Deliberately NOT history-tracked: tree rows are written in bulk by CSV
     # imports (sampled trees, PAI) and would swamp the Controllo audit log
-    # with tens of thousands of entries.  Excluded from the audit by design.
+    # with tens of thousands of entries. Edits are captured per operation.
 
     @classmethod
     def delete_unreferenced(cls, tree_ids):
@@ -1153,8 +1153,7 @@ class TreeMark(TimestampedModel):
     # for manually entered rows.
     import_fingerprint = models.CharField(max_length=67, null=True, blank=True)
     # Deliberately NOT history-tracked: marks are written in bulk by CSV
-    # import and would swamp the Controllo audit log.  The parent
-    # HarvestPlanItem (state/volume changes) is audited instead.
+    # import. Corrections and deletions share the intervention history.
 
     class Meta:
         verbose_name = S.TREE_MARK

@@ -214,29 +214,71 @@ def audit_configs() -> list:
     ]
 
 
-def _format_audit_tree_changes(changes, side, label) -> str:
-    labels = {'group': S.COL_GROUP, 'operator': S.COL_OPERATOR,
-              'h_m': S.COL_H_M, 'volume_m3': S.COL_V_M3, 'mass_q': S.COL_MASS_Q}
-    decimals = {'h_m': 2, 'volume_m3': 4, 'mass_q': 3}
-    rows = []
-    for change in changes:
-        fields = []
-        for key, value in change[side].items():
-            if key == 'group' and not value:
-                value = S.MARK_NO_GROUP
-            elif key in decimals:
-                value = '-' if value is None else formats.number_format(Decimal(value), decimals[key])
-            fields.append(f'{labels[key]}: {value}')
-        number = change.get('number')
-        identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'
-        context = change.get('context', {})
-        context_labels = {'region': S.COL_REGION, 'parcel': S.COL_PARCEL,
-                          'area': S.COL_AREA_NUM, 'date': S.COL_DATE, 'shoot': S.COL_COPPICE_SHOOT}
-        details = [f'{context_labels[key]} {value}' for key, value in context.items() if value not in (None, '', 0)]
-        if details:
-            identity = f"{identity} ({', '.join(details)})"
-        rows.append(f"{identity}: {', '.join(fields)}")
-    return f"{label}: {'; '.join(rows)}"
+_TREE_LABELS = {
+    'region': S.COL_REGION, 'parcel': S.COL_PARCEL, 'survey': S.COL_SURVEY, 'area': S.COL_AREA_NUM,
+    'date': S.COL_DATE, 'species': S.COL_SPECIES, 'preserved_number': S.CSV_COL_PRESERVED_NUMBER,
+    'group': S.COL_GROUP, 'operator': S.COL_OPERATOR, 'shoot': S.COL_COPPICE_SHOOT,
+    'coppice': S.CSV_COL_COPPICE, 'standard': S.COL_COPPICE_STD, 'd_cm': S.LABEL_D_CM,
+    'h_m': S.LABEL_H_M, 'h_measured': S.LABEL_H_MEASURED, 'volume_m3': S.COL_V_M3,
+    'mass_q': S.COL_MASS_Q, 'l10_mm': S.COL_L10_MM, 'pressler_coeff': S.COL_PRESSLER,
+    'estimated_birth_year': S.CSV_COL_ESTIMATED_BIRTH_YEAR, 'lat': S.COL_LAT, 'lon': S.COL_LON,
+    'acc_m': S.COL_ACC_M, 'note': S.COL_NOTE,
+}
+_TREE_DECIMALS = {'h_m': 2, 'volume_m3': 4, 'mass_q': 3, 'pressler_coeff': 2}
+
+
+def tree_text(change, side):
+    values = change.get(side)
+    if values is None:
+        return ''
+    number = values.get('number', change.get('number'))
+    identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'
+    fields = []
+    for key, value in {**change.get('context', {}), **values}.items():
+        if key not in _TREE_LABELS:
+            continue
+        if key == 'group' and not value:
+            value = S.MARK_NO_GROUP
+        elif key in _TREE_DECIMALS:
+            value = '-' if value is None else formats.number_format(Decimal(value), _TREE_DECIMALS[key])
+        elif value in (None, '') or (key in ('shoot', 'l10_mm') and not value):
+            continue
+        elif isinstance(value, bool):
+            value = S.AUDIT_YES if value else S.AUDIT_NO
+        elif isinstance(value, float):
+            value = formats.number_format(value, use_l10n=True)
+        fields.append(f'{_TREE_LABELS[key]}: {value}')
+    if change.get('related_samples'):
+        surveys = sorted({row['sample__survey__name'] for row in change['related_samples']})
+        fields.append(S.AUDIT_RELATED_SURVEYS.format(', '.join(surveys)))
+    if change.get('related_marks'):
+        fields.append(S.AUDIT_RELATED_MARKS.format(len(change['related_marks'])))
+    return f"{identity}: {', '.join(fields)}"
+
+
+def _tree_values(model, entry, info, changes, fields, legacy):
+    kind = {
+        'base.harvestplanitem': S.AUDIT_MARK_METADATA, 'base.survey': S.AUDIT_SAMPLE_MEASUREMENTS,
+        'base.region': S.AUDIT_PAI,
+    }[model._meta.label_lower]
+    context = _format_fields(model, entry, fields, legacy)
+    if info.get('imported'):
+        return kind, S.AUDIT_TREE_IMPORT, '', _append_audit_note(
+            context, S.AUDIT_IMPORTED_COUNT.format(info['imported']))
+    def describe(side):
+        text = f"{kind}: {info.get('count', len(changes))}"
+        if changes:
+            text += ' — ' + '; '.join(tree_text(change, side) for change in changes)
+        return _append_audit_note(context, text)
+    if info.get('action') == '-':
+        before = describe('before')
+        if 'visits' in info:
+            before = _append_audit_note(before, S.AUDIT_VISITS.format(len(info['visits'])))
+            return S.TABLE_SURVEY, S.AUDIT_DELETE, before, ''
+        if 'deleted_trees' in info:
+            before = _append_audit_note(before, S.AUDIT_REMOVED_TREES.format(len(info['deleted_trees'])))
+        return kind, S.AUDIT_DELETE, before, ''
+    return kind, S.AUDIT_UPDATE, describe('before'), describe('after')
 
 
 def _format_audit_harvest_species(entry) -> str:
@@ -311,12 +353,9 @@ def append_events(model, table_label, field_labels, events):
             continue
         changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
         context = entry.audit_context or {}
-        if changes:
-            rendered = _format_fields(model, entry, field_labels, legacy)
-            kind = S.AUDIT_SAMPLE_MEASUREMENTS if getattr(entry, 'sample_changes', None) else S.AUDIT_MARK_METADATA
-            table, action = table_label, S.AUDIT_UPDATE
-            before, after = (_append_audit_note(rendered, _format_audit_tree_changes(changes, side, kind))
-                             for side in ('before', 'after'))
+        info = context.get('trees')
+        if changes or info:
+            table, action, before, after = _tree_values(model, entry, info or {}, changes or [], field_labels, legacy)
         elif walk := context.get('forgotten_walk'):
             table, action = S.IPSO_MODE_POINTS_LABEL, S.AUDIT_DELETE
             before = _append_audit_note(f"{S.IPSO_COL_SESSION}: {walk['session_id']}", _walk_text(walk))

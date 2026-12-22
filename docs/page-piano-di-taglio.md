@@ -649,6 +649,11 @@ its edit version. A metadata form remains valid and cannot overwrite the live
 total. An unchanged total creates no timestamp/history event. No known marked
 volumes yields NULL, preserving the distinction from a measured zero.
 
+[Controllo](page-controllo.md#trees-survey-visits-and-imports) records edits
+and deletions under **Alberi martellati**, with one entry per operation.
+Adding another tree creates no individual entry. A CSV import records the
+number of new marks. A total change alone creates no plan event.
+
 Submit: "Salva" / "Salva e continua" (batch entry).
 
 ## CSV files
@@ -689,7 +694,8 @@ Accepts both legacy planning output and Abies export format. Stored columns:
   After cutting, the actual area can be saved in the same intervention field.
   Bosco uses that area for the historical yield of linked coppice cuts.
 - `Turno (a)` → `harvest_detail.interval` (warns on inconsistent
-  values across rows for the same parcel).
+  values across rows for the same parcel). Changes to the rotation appear
+  in Controllo under **Turno di piano** for the affected plan and parcel.
 - `Altre note` / `Note` → `harvest_plan_item.note`. **Disambiguation:**
   if headers include `Altre note` (Abies export), that is the free-text
   note and `Note` is the flag string; if only `Note` is present,

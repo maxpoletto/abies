@@ -409,15 +409,13 @@ explicitly reuses the same `tree_id`.
     | `harvesting → closed` | manual: `harvest_transition` (open=false) |
     | `closed → open` | manual, admin-only: `harvest_transition` (open=true) |
   - `year_planned` is the planned year.
-  - The existing `base_historicalharvestplanitem` table also has nullable JSON
-    `mark_changes`, populated for selected marked-tree metadata edits and
-    explicit height/volume/mass recalculation. Each element contains a `row_id`,
-    the recorded tree `number`, and `before`/`after` dictionaries with `group`,
-    `operator`, `h_m`, `volume_m3` and/or `mass_q`. Measurements retain canonical
-    decimal strings or nulls. One event represents the whole batch, including
-    any updated intervention total. Metadata-only edits leave the parent
-    unchanged; a recalculated total follows the derived-write timestamp policy
-    while preserving its edit version and lifecycle.
+  - `base_historicalharvestplanitem.mark_changes` is nullable JSON. One
+    event holds the rows of a mark edit, deletion or recalculation. Each
+    entry identifies the mark and preserves the relevant before and after
+    values. Deleted marks have only a before value. Decimal measurements use
+    canonical strings or nulls. The event includes any updated parent total.
+    A total-only change advances the parent's modification time and preserves
+    its edit version and lifecycle.
   - `date_actual` is the date of the earliest `tree_mark` (and so the date
     of the implicit `planned → marked` transition). NULL while state is
     still `planned`. For coppice items it is set by the manual

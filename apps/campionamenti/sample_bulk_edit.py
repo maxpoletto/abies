@@ -4,6 +4,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
+from apps.base import tree_history
 from apps.base.auth import require_writer
 from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.digests import build_tree_sample_record, mark_stale
@@ -12,7 +13,7 @@ from apps.base.idempotency import begin_nonce_write
 from apps.base.models import Survey, TreeSample
 from apps.base.numparse import int_or_none
 from apps.base.responses import parse_json_body, row_patch, success_response, validation_error
-from apps.base.tree_recalculation import RECALCULATION_FIELDS, recalculated_values, recalculation_inputs, snapshot_values
+from apps.base.tree_recalculation import RECALCULATION_FIELDS, recalculated_values, recalculation_inputs
 from apps.campionamenti.views import _preserved_cache_state, _preserved_cache_changes
 from config import strings as S
 from config.constants import (
@@ -46,9 +47,7 @@ def save(request):
         survey = Survey.objects.select_for_update().filter(pk=survey_id).first()
         if survey is None:
             return JsonResponse({STATUS: STATUS_NOT_FOUND}, status=404)
-        queryset = TreeSample.objects.filter(sample__survey_id=survey_id).select_related(
-            'sample__survey', 'sample__sample_area', 'parcel__region', 'tree__species',
-        )
+        queryset = TreeSample.objects.filter(sample__survey_id=survey_id).select_related(*tree_history.SAMPLE_RELATIONS)
         objects, error = lock_delete_rows(queryset, rows, data_id=data_id, record_fn=build_tree_sample_record)
         if error:
             return error
@@ -62,13 +61,7 @@ def save(request):
             if not updates:
                 continue
             before = {key: getattr(row, key) for key in updates}
-            snapshots.append({
-                'row_id': row.pk, 'number': row.number,
-                'context': {'region': row.parcel.region.name, 'parcel': row.parcel.name,
-                           'area': row.sample.sample_area.number if row.sample.sample_area_id else None,
-                           'date': row.sample.date.isoformat(), 'shoot': row.shoot},
-                'before': snapshot_values(before), 'after': snapshot_values(updates),
-            })
+            snapshots.append(tree_history.correction(row, before, updates))
             for key, value in updates.items():
                 setattr(row, key, value)
             row.version += 1
@@ -76,8 +69,7 @@ def save(request):
             patches.append(row_patch(data_id, row.pk, build_tree_sample_record(row)))
         invalidates = None
         if snapshots:
-            Survey.history.bulk_history_create([survey], update=True, default_user=request.user,
-                custom_historical_attrs={'sample_changes': snapshots})
+            tree_history.record(survey, request.user, snapshots)
             dependencies = [DIGEST_PARCELS, *BOSCO_TREE_DIGESTS, 'audit']
             mark_stale(data_id, *dependencies)
             preserved_after = _preserved_cache_state(preserved_keys, set())

@@ -27,7 +27,7 @@ from apps.base.deletion import parse_delete_rows, lock_delete_rows
 from apps.base.idempotency import begin_nonce_write
 from apps.base.species import selectable_species
 from apps.base.csv_validation import CsvRow
-from apps.base import csv_io
+from apps.base import csv_io, tree_history
 from apps.base.dendrometry import current_diameter_class_mode
 from apps.base.dendrometry_export import render_tree_dendrometry_csvs
 from apps.base.numparse import (
@@ -68,7 +68,6 @@ from apps.piano_di_taglio.mark_import import (
     legacy_csv_mark_fingerprint, mark_parcel_matches_item,
     mark_volume_and_mass,
     next_mark_number as _next_mark_number,
-    rematerialize_volume_marked as _rematerialize_volume_marked,
 )
 from apps.piano_di_taglio.plan_item_validation import (
     plan_item_invariant_errors,
@@ -1087,7 +1086,7 @@ def mark_save_view(request):
         if row_id:
             # Update existing mark.
             tm = (TreeMark.objects
-                  .select_related('tree')
+                  .select_related(*tree_history.MARK_RELATIONS)
                   .filter(id=row_id).first())
             if tm is None:
                 return JsonResponse({STATUS: STATUS_NOT_FOUND}, status=404)
@@ -1100,6 +1099,7 @@ def mark_save_view(request):
                     data_id=f'mark_trees_{item.id}', row_id=fresh_tm.id,
                     record=build_tree_mark_record(fresh_tm),
                 )
+            before = tree_history.snapshot(tm)
             if number is not _MARK_NUMBER_MISSING:
                 tm.number = number
             measurements_changed = (tm.d_cm != d_cm or tm.h_m != h_m
@@ -1136,7 +1136,8 @@ def mark_save_view(request):
                 operator=operator,
             )
         if row_id:
-            _rematerialize_volume_marked(item.id)
+            item = refresh_marked_total(item.id)
+            tree_history.record_edit(item, request.user, tm, before)
         else:
             refresh_marked_total(item.id, mark_date=date)
         dependencies = marked_tree_dependencies([item.id])
@@ -1173,7 +1174,7 @@ def mark_delete_view(request):
     rows, error = parse_delete_rows(body)
     if error:
         return error
-    queryset = TreeMark.objects.select_related('tree__species', 'parcel', 'harvest_plan_item')
+    queryset = TreeMark.objects.select_related(*tree_history.MARK_RELATIONS, 'harvest_plan_item')
     if ROWS in body:
         scope = int_or_none(body.get(FIELD_HARVEST_PLAN_ITEM_ID))
         if not scope:
@@ -1193,11 +1194,13 @@ def mark_delete_view(request):
             return validation_error([S.ERR_MARK_ITEM_CLOSED])
         tree_ids = {tm.tree_id for tm in objects}
         deletes = [row_delete(f'mark_trees_{tm.harvest_plan_item_id}', tm.pk) for tm in objects]
+        changes = tree_history.deletions(objects)
         for tm in objects:
             tm.delete()
         Tree.delete_unreferenced(tree_ids)
-        for item_id in sorted(item_ids):
-            _rematerialize_volume_marked(item_id)
+        # A multi-row request is confined to the single intervention above.
+        item = refresh_marked_total(objects[0].harvest_plan_item_id)
+        tree_history.record_delete(item, request.user, changes)
         dependencies = marked_tree_dependencies(item_ids)
         mark_stale(*dependencies.data_ids)
         patches = [row_patch('harvest_plan_items', item.pk, build_harvest_plan_item_record(item))
@@ -1336,9 +1339,11 @@ def mark_csv_import_view(request):
         return validation_error(errors)
 
     begin_nonce_write(request)
-    import_result = import_mark_rows(item, parsed)
-    if import_result.errors:
-        return validation_error(import_result.errors)
+    with transaction.atomic():
+        import_result = import_mark_rows(item, parsed)
+        if import_result.errors:
+            return validation_error(import_result.errors)
+        tree_history.record_import(item, request.user, import_result.imported)
 
     item_fresh = (HarvestPlanItem.objects
                   .select_related('parcel__region', 'parcel__eclass',

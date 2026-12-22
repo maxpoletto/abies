@@ -4,6 +4,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
+from apps.base import tree_history
 from apps.base.auth import require_writer
 from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.digests import build_harvest_plan_item_record, build_tree_mark_record, mark_stale
@@ -12,7 +13,7 @@ from apps.base.idempotency import begin_nonce_write
 from apps.base.models import (
     HarvestPlanItem, HarvestPlanItemState, TreeMark,
 )
-from apps.base.tree_recalculation import RECALCULATION_FIELDS, recalculated_values, recalculation_inputs, snapshot_values
+from apps.base.tree_recalculation import RECALCULATION_FIELDS, recalculated_values, recalculation_inputs
 from apps.base.numparse import int_or_none
 from apps.base.responses import parse_json_body, row_patch, success_response, validation_error
 from apps.piano_di_taglio.mark_import import normalize_mark_group
@@ -70,7 +71,7 @@ def save(request):
             return JsonResponse({STATUS: STATUS_NOT_FOUND}, status=404)
         if item.state == HarvestPlanItemState.CLOSED:
             return validation_error([S.ERR_MARK_ITEM_CLOSED])
-        queryset = TreeMark.objects.filter(harvest_plan_item_id=item_id).select_related('tree__species', 'parcel')
+        queryset = TreeMark.objects.filter(harvest_plan_item_id=item_id).select_related(*tree_history.MARK_RELATIONS)
         # Selection membership and versions use the same write-boundary checks as deletion.
         objects, error = lock_delete_rows(queryset, rows, data_id=data_id, record_fn=build_tree_mark_record)
         if error:
@@ -84,26 +85,21 @@ def save(request):
             if before == updates:
                 continue
             volume_changed |= FIELD_VOLUME_M3 in updates
-            snapshots.append({'row_id': tm.pk, 'number': tm.number,
-                              'before': snapshot_values(before), 'after': snapshot_values(updates)})
+            snapshots.append(tree_history.correction(tm, before, updates))
             for key, value in updates.items():
                 setattr(tm, key, value)
             tm.version += 1
             tm.save(update_fields=[*updates, 'version'])
             patches.append(row_patch(data_id, tm.pk, build_tree_mark_record(tm)))
         if volume_changed:
-            refresh_marked_total(item_id, record_history=False)
+            refresh_marked_total(item_id)
             item = HarvestPlanItem.objects.select_related(
                 'parcel__region', 'parcel__eclass', 'region', 'harvest_plan',
             ).get(pk=item_id)
             patches.append(row_patch('harvest_plan_items', item_id, build_harvest_plan_item_record(item)))
         invalidates = None
         if snapshots:
-            # The existing history manager can add an event without changing the parent.
-            HarvestPlanItem.history.bulk_history_create(
-                [item], update=True, default_user=request.user,
-                custom_historical_attrs={'mark_changes': snapshots},
-            )
+            tree_history.record(item, request.user, snapshots)
             if volume_changed:
                 dependencies = marked_tree_dependencies([item_id])
                 mark_stale(*dependencies.data_ids)

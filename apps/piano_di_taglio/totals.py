@@ -19,8 +19,17 @@ def lock_plan_items(item_ids):
     )}
 
 
+def _save_total(item, fields):
+    # Record transitions with their new total. A derived total alone would
+    # otherwise create an extra intervention snapshot for every added tree.
+    if 'state' in fields:
+        item.save(update_fields=fields)
+    elif fields:
+        item.save_without_historical_record(update_fields=fields)
+
+
 @transaction.atomic
-def refresh_marked_total(item_id, *, mark_date=None, record_history=True):
+def refresh_marked_total(item_id, *, mark_date=None):
     item = lock_plan_items([item_id]).get(item_id)
     if item is None:
         return None
@@ -34,12 +43,7 @@ def refresh_marked_total(item_id, *, mark_date=None, record_history=True):
         item.date_actual = mark_date
         item.version += 1
         fields.extend(['state', 'date_actual', 'version'])
-    if fields:
-        if record_history:
-            item.save(update_fields=fields)
-        else:
-            # A bulk correction records totals and all changed marks in one event.
-            item.save_without_historical_record(update_fields=fields)
+    _save_total(item, fields)
     return item
 
 
@@ -58,6 +62,5 @@ def refresh_actual_total(item_id, *, start_harvesting=False):
         item.state = HarvestPlanItemState.HARVESTING
         item.version += 1
         fields.extend(['state', 'version'])
-    if fields:
-        item.save(update_fields=fields)
+    _save_total(item, fields)
     return item
