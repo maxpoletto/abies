@@ -1,5 +1,8 @@
 /* Controllo page — domain-specific styles. */
 
+.col-audit-value .btn { display: block; margin-top: 4px; }
+.modal:has(.audit-details) { max-width: 1050px; }
+
 /* Audit before/after values can contain several labelled fields.  Keep the
    stable metadata columns compact, but let these two value columns wrap. */
 .sortable-table-cell.col-audit-value {

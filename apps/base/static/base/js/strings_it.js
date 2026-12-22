@@ -222,6 +222,7 @@ export const CSV_OBSERVATION_CATEGORIES = 'categorie-osservazioni.csv';
 export const CSV_ROAD_TYPES = 'tipi-di-viabilita.csv';
 export const CSV_ECLASSES = 'classi-economiche.csv';
 export const CSV_AUDIT = 'controllo.csv';
+export const CSV_AUDIT_DETAILS = 'dettagli-controllo.csv';
 export const CSV_SAMPLED_TREES = 'alberi-campionati.csv';
 
 // Samples

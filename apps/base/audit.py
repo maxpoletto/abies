@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 
+from django.db.models import Case, F, JSONField, Value, When
 from django.utils import formats, timezone
 
 from apps.base.history import public_username, reference_fields, reference_label, reference_objects, target_model
@@ -225,14 +226,17 @@ _TREE_LABELS = {
     'acc_m': S.COL_ACC_M, 'note': S.COL_NOTE,
 }
 _TREE_DECIMALS = {'h_m': 2, 'volume_m3': 4, 'mass_q': 3, 'pressler_coeff': 2}
+INLINE_TREES = 3
 
 
-def tree_text(change, side):
+def tree_text(change, side, *, detail=False):
     values = change.get(side)
     if values is None:
         return ''
     number = values.get('number', change.get('number'))
     identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'
+    if detail and number is None:
+        identity += f" · #{change['row_id']}"
     fields = []
     for key, value in {**change.get('context', {}), **values}.items():
         if key not in _TREE_LABELS:
@@ -265,9 +269,11 @@ def _tree_values(model, entry, info, changes, fields, legacy):
     if info.get('imported'):
         return kind, S.AUDIT_TREE_IMPORT, '', _append_audit_note(
             context, S.AUDIT_IMPORTED_COUNT.format(info['imported']))
+    # Keep the table readable for a selection spanning thousands of rows.
+    # The detail endpoint has the full breakdown, including for older batches.
     def describe(side):
         text = f"{kind}: {info.get('count', len(changes))}"
-        if changes:
+        if 0 < len(changes) <= INLINE_TREES:
             text += ' — ' + '; '.join(tree_text(change, side) for change in changes)
         return _append_audit_note(context, text)
     if info.get('action') == '-':
@@ -341,6 +347,13 @@ def append_events(model, table_label, field_labels, events):
     history = model.history.order_by('history_date', 'history_id')
     if model._meta.label_lower == 'base.mapfeature':
         history = history.defer('geometry', 'members')
+    for field in ('mark_changes', 'sample_changes'):
+        if hasattr(history.model, field):
+            # Avoid reading a large batch into Python to display just its count.
+            history = history.defer(field).annotate(inline_changes=Case(
+                When(audit_context__trees__count__gt=INLINE_TREES, then=Value(None)),
+                default=F(field), output_field=JSONField(),
+            ))
     entries = list(history)
     previous = {}
     legacy = _legacy_labels(model, entries)
@@ -351,7 +364,7 @@ def append_events(model, table_label, field_labels, events):
         previous[pk] = entry
         if entry.history_change_reason in (_AUDIT_BASELINE_REASON, ECLASS_DEFAULT_BASELINE):
             continue
-        changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
+        changes = getattr(entry, 'inline_changes', None)
         context = entry.audit_context or {}
         info = context.get('trees')
         if changes or info:
@@ -371,8 +384,9 @@ def append_events(model, table_label, field_labels, events):
         ts = entry.history_date.astimezone(dt_timezone.utc).isoformat(timespec='microseconds')
         label = _local_datetime(entry.history_date)
         identity = f'{model._meta.label_lower}:{entry.history_id}'
+        details = bool(changes or info and (info['count'] or info.get('visits')))
         events.append((entry.history_date, model._meta.label_lower, entry.history_id,
-                       [identity, ts, _actor(entry, legacy), table, action, before, after, label]))
+                       [identity, ts, _actor(entry, legacy), table, action, before, after, label, details]))
 
 
 def _event_values(model, entry, prev, fields, legacy):

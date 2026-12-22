@@ -26,6 +26,7 @@ FIELD_PREFIXES = 'prefixes'
 COLUMNS  = 'columns'
 ROWS     = 'rows'
 FIELD_TIMESTAMP_LABEL = 'timestamp_label'
+FIELD_AUDIT_DETAILS = 'audit_details'
 
 # Digest IDs.
 DIGEST_PARCELS = 'parcels'

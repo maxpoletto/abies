@@ -3,7 +3,11 @@
  */
 
 import * as cache from '../../base/js/cache.js';
+import { fetchJSON } from '../../base/js/api.js';
+import { dismiss, onDismiss, show, showError } from '../../base/js/modals.js';
 import { TableWrapper } from '../../base/js/table.js';
+import { cloneTemplate } from '../../base/js/templates.js';
+import { showLoadingIn, wireCancelButtons } from '../../base/js/ui-widgets.js';
 import {
   applyTableState, createPage, navigateWithParams, readTableState,
   tableSort, writeTableState,
@@ -34,23 +38,44 @@ export const mount = page.mount;
 export const unmount = page.unmount;
 export const onQueryChange = page.onQueryChange;
 
+function auditTable(container, digest, csvFilename, options) {
+  return new TableWrapper({
+    container, digest, csvFilename,
+    columnDefs: auditColumnDefs(digest.columns, showDetails),
+    canModify: false,
+    labels: S.TABLE_LABELS,
+    csvFormat: S.TABLE_CSV_FORMAT,
+    ...options,
+  });
+}
+
 function buildPage(el, params, data) {
   el.replaceChildren();
 
   const state = readTableState(params);
-  table = new TableWrapper({
-    container: el,
-    digest: data,
-    columnDefs: auditColumnDefs(data.columns),
-    canModify: false,
+  table = auditTable(el, data, S.CSV_AUDIT, {
     sort: tableSort(state, DEFAULT_SORT),
     searchText: state.searchText,
-    csvFilename: S.CSV_AUDIT,
-    labels: S.TABLE_LABELS,
-    csvFormat: S.TABLE_CSV_FORMAT,
     onSort: () => syncURL(),
     onSearch: () => syncURL(),
   });
+}
+
+async function showDetails(id) {
+  const content = cloneTemplate('tmpl-audit-details');
+  const host = content.querySelector('.audit-details');
+  wireCancelButtons(content, dismiss);
+  showLoadingIn(host);
+  show(content);
+  try {
+    const { data } = await fetchJSON('/api/controllo/details/' + encodeURIComponent(id) + '/');
+    if (!host.isConnected) return;
+    host.replaceChildren();
+    const details = auditTable(host, data, S.CSV_AUDIT_DETAILS);
+    onDismiss(() => details.destroy());
+  } catch {
+    if (host.isConnected) showError(S.ERROR_NETWORK);
+  }
 }
 
 function destroyPage() {

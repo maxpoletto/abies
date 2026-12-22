@@ -20,7 +20,7 @@ const { auditColumnDefs } = await import(pathToFileURL(path.join(root, 'controll
 const require = createRequire(import.meta.url);
 const SortableTable = require('../../../../base/static/vendor/sortable-table/sortable-table.js');
 const columns = ['row_id', S.COL_TIMESTAMP, S.COL_USER, S.COL_TABLE,
-  S.COL_ACTION, S.COL_OLD_VALUE, S.COL_NEW_VALUE, 'timestamp_label'];
+  S.COL_ACTION, S.COL_OLD_VALUE, S.COL_NEW_VALUE, 'timestamp_label', 'audit_details'];
 const defs = auditColumnDefs(columns);
 const column = defs[S.COL_TIMESTAMP];
 const rows = [
@@ -35,6 +35,7 @@ SortableTable.prototype._sortData.call(table, 1, column.type, true);
 assert.deepEqual(table.originalData.map(row => row[0]), ['base.crew:1', 'base.crew:2', 'base.crew:3']);
 assert.equal(column.formatter(rows[0][1], rows[0]), '2026-10-25 02:50:00');
 assert.equal(defs.timestamp_label.hidden, true);
+assert.equal(defs.audit_details.hidden, true);
 const searchColumns = columns.map(key => ({ key, label: key, hidden: key === 'row_id', ...defs[key] }));
 assert.equal(matchesSearch(rows[0], [`${S.COL_TIMESTAMP.toLowerCase()}:02:50:00`], searchColumns), true);
 const wrapper = Object.create(TableWrapper.prototype);
@@ -46,4 +47,5 @@ const csv = wrapper.getCSV();
 assert.ok(csv.includes('2026-10-25T01:10:00.000200+00:00'));
 assert.ok(csv.indexOf('.000200') < csv.indexOf('.000100'));
 assert.equal(csv.includes('timestamp_label'), false);
+assert.equal(csv.includes('audit_details'), false);
 console.log('Audit timestamps: sort precision, DST, display/search and CSV checks passed');

@@ -26,6 +26,7 @@ export const FIELD_PREFIXES = 'prefixes';
 export const COLUMNS  = 'columns';
 export const ROWS     = 'rows';
 export const FIELD_TIMESTAMP_LABEL = 'timestamp_label';
+export const FIELD_AUDIT_DETAILS = 'audit_details';
 
 // Locale-independent digest column identifiers for internal fields.
 export const COL_REGION_ID  = 'Region id';

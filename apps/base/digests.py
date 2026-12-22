@@ -39,6 +39,7 @@ from apps.base.selectors import (
 )
 from config import strings as S
 from config.constants import (
+    FIELD_AUDIT_DETAILS,
     COL_COPPICE, COL_PARCEL_ID, COL_REGION_ID, COL_SPECIES_ID,
     COL_SURVEY_ID, COL_TREE_ID, DIGEST_FUTURE_PRODUCTION, DIGEST_HYPSO_PARAMS,
     DIGEST_PARCELS,
@@ -521,7 +522,7 @@ def generate_audit() -> None:
     rows = [event[3] for event in events]
 
     columns = [ROW_ID, S.COL_TIMESTAMP, S.COL_USER, S.COL_TABLE,
-               S.COL_ACTION, S.COL_OLD_VALUE, S.COL_NEW_VALUE, FIELD_TIMESTAMP_LABEL]
+               S.COL_ACTION, S.COL_OLD_VALUE, S.COL_NEW_VALUE, FIELD_TIMESTAMP_LABEL, FIELD_AUDIT_DETAILS]
     _write_gzip_json({'columns': columns, 'rows': rows}, _dest('audit'))
     logger.info('audit.json.gz: %s rows', len(rows))
 

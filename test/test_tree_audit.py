@@ -64,6 +64,8 @@ def test_unnumbered_zero_volume_mark_still_audited(writer_client, planned_item, 
     assert mark.operator in deleted[S.COL_OLD_VALUE]
     [detail] = planned_item.history.first().mark_changes
     assert detail['row_id'] == mark.pk and detail['before']['tree_id'] == mark.tree_id
+    rows = writer_client.get(f"/api/controllo/details/{deleted['row_id']}/").json()['rows']
+    assert S.MARK_UNNUMBERED in rows[0][1] and f'#{mark.pk}' in rows[0][1]
 
 
 @pytest.mark.parametrize('nonce', ['', 'delete-me'])
@@ -185,3 +187,6 @@ def test_csv_measurements_and_cascading_survey_delete(writer_client, parcels, sp
     assert not TreeSample.objects.exists()
     history = survey.history.first()
     assert empty.pk in [s['id'] for s in history.audit_context['trees']['visits']]
+    rows = writer_client.get(f"/api/controllo/details/{deleted['row_id']}/").json()['rows']
+    assert len(rows) == 3
+    assert any('2022-01-01' in row[1] for row in rows)
