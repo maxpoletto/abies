@@ -1,8 +1,10 @@
-"""Shared fields and cache invalidation for Abies history tables."""
+"""Event-time labels shared by Abies history tables and explicit batch writes."""
+from functools import cache
+
 from django.db import models
 from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
-from simple_history.signals import post_create_historical_record
+from simple_history.signals import post_create_historical_record, pre_create_historical_record
 
 
 class HistoryContext(models.Model):
@@ -16,6 +18,82 @@ class HistoryContext(models.Model):
 
 def audit_history(*, bases=(), **kwargs):
     return HistoricalRecords(bases=[HistoryContext, *bases], **kwargs)
+
+
+def public_username(username, pk):
+    # OAuth stores the email address as its username. All readers see Controllo.
+    return f'#{pk}' if '@' in username else username
+
+
+def reference_label(obj):
+    if obj._meta.label_lower == 'base.user':
+        return obj.get_full_name().strip() or public_username(obj.username, obj.pk)
+    if obj._meta.label_lower == 'base.hypsoparamset':
+        return f'#{obj.pk}'
+    return str(obj)
+
+
+@cache
+def reference_fields(model):
+    from apps.base.audit import audit_configs
+
+    fields = next(fields for cls, _, fields in audit_configs() if cls is model)
+    return {field.attname: field for field in model._meta.fields
+            if isinstance(field, models.ForeignKey) and field.attname in fields}
+
+
+def target_model(target_type):
+    from apps.base.models import HarvestPlanItem, Survey
+    from apps.ipso.models import IpsoUploadTargetType
+
+    return {
+        IpsoUploadTargetType.HARVEST_PLAN_ITEM: HarvestPlanItem,
+        IpsoUploadTargetType.SURVEY: Survey,
+    }.get(target_type)
+
+
+def reference_objects(model):
+    """Fetch all levels used by readable parcel and intervention names."""
+    query = model.objects
+    if model._meta.label_lower == 'base.harvestplanitem':
+        return query.select_related('harvest_plan', 'parcel__region', 'region')
+    if model._meta.label_lower == 'base.parcel':
+        return query.select_related('region')
+    if model._meta.label_lower == 'base.user':
+        return query.only('first_name', 'last_name', 'username')
+    return query
+
+
+def event_context(instance, user):
+    context = {}
+    if user is not None:
+        context['actor'] = {'id': user.pk, 'label': reference_label(user)}
+    refs = {}
+    for name, field in reference_fields(type(instance)).items():
+        pk = getattr(instance, name)
+        if pk is None:
+            continue
+        if field.is_cached(instance):
+            obj = getattr(instance, field.name)
+        else:
+            obj = reference_objects(field.related_model).filter(pk=pk).first()
+        if obj is not None:
+            refs[name] = reference_label(obj)
+    if instance._meta.label_lower == 'ipso.ipsoupload' and instance.target_id is not None:
+        target = target_model(instance.target_type)
+        if target:
+            obj = reference_objects(target).filter(pk=instance.target_id).first()
+            if obj is not None:
+                refs['target_id'] = reference_label(obj)
+    if refs:
+        context['refs'] = refs
+    return context
+
+
+@receiver(pre_create_historical_record)
+def freeze_context(sender, instance, history_instance, history_user, **kwargs):
+    if isinstance(history_instance, HistoryContext):
+        history_instance.audit_context = event_context(instance, history_user)
 
 
 @receiver(post_create_historical_record)

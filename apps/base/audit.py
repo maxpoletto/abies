@@ -1,13 +1,14 @@
 """Controllo's field allowlist and localized projection of frozen history."""
-from datetime import timezone as dt_timezone
+from collections import defaultdict
+from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 
-from django.core.exceptions import FieldDoesNotExist
-from django.db import models
 from django.utils import formats, timezone
 
+from apps.base.history import public_username, reference_fields, reference_label, reference_objects, target_model
 from config import strings as S
 from config.constants import (
+    DIAMETER_CLASS_CENTERED, DIAMETER_CLASS_SHIFTED_DOWN, DIAMETER_CLASS_SHIFTED_UP,
     ECLASS_DEFAULT_BASELINE, FIELD_ARCHIVED, FIELD_DIAMETER_CLASS_MODE, FIELD_VOLUME_M3,
 )
 
@@ -29,21 +30,11 @@ def tracked_models() -> set:
 
 
 def audit_configs() -> list:
-    """`(model, table_label, {field: label})` for every audited model.
-
-    Every model carrying `HistoricalRecords()` MUST appear here so its
-    writes surface in the Controllo log; `generate_audit()` asserts this
-    against `tracked_models()`, and the contract is locked by
-    `test_audit_covers_all_tracked_models`.  To stop auditing a model,
-    remove its `HistoricalRecords()` (as done for Sample/Tree/TreeSample/
-    TreeMark, whose bulk imports would swamp the log) — do not
-    just drop it here.
-
-    Field maps are selective: only domain-meaningful fields are shown.
-    """
+    """Public field labels for each tracked model, checked against the registry."""
     from apps.base.models import (
         Crew, Eclass, HarvestPlan, HarvestPlanItem, HarvestTransition, HypsoParam, HypsoParamSet,
-        MapFeature, Observation, ObservationCategory, Parcel, Region, RoadType, SampleArea, SampleGrid,
+        MapFeature, Observation, ObservationCategory, Parcel, Region, RoadType,
+        SampleArea, SampleGrid,
         SatelliteCredentials, SiteSettings, Species, Survey, TerrainDataset, TerrainRefresh,
         Tractor, User, VolumeEquation,
     )
@@ -53,8 +44,8 @@ def audit_configs() -> list:
 
     return [
         (VolumeEquation, S.VOLUME_EQUATION, {
-            'species_id': S.COL_SPECIES, 'proxy_species_id': S.COL_SPECIES,
-            'b0': 'b0', 'b1': 'b1', 'b2': 'b2', 'source': S.COL_SOURCE,
+            'species_id': S.COL_SPECIES, 'proxy_species_id': S.EQUATION_REFERENCE,
+            'b0': S.COL_B0, 'b1': S.COL_B1, 'b2': S.COL_B2, 'source': S.COL_SOURCE,
         }),
         (Harvest, S.TABLE_HARVEST, {
             'date': S.COL_DATE, 'region_id': S.COL_REGION, 'parcel_id': S.COL_PARCEL,
@@ -88,7 +79,7 @@ def audit_configs() -> list:
         }),
         (Species, S.TABLE_SPECIES, {
             'common_name': S.LABEL_NAME,
-            'latin_name': S.COL_LATIN_NAME,
+            'latin_name': S.COL_LATIN_NAME, 'sort_order': S.CSV_COL_SORT_ORDER,
             'density': S.LABEL_DENSITY,
             'botanical_type': S.COL_BOTANICAL_TYPE,
             'pressler_default': S.COL_PRESSLER,
@@ -109,7 +100,7 @@ def audit_configs() -> list:
             'version': S.TERRAIN_DATASET_REVISION,
         }),
         (MapFeature, S.MAP_FEATURE.capitalize(), {
-            'id': 'ID', 'parcel_id': S.COL_PARCEL, 'version': S.COL_MAP_REVISION,
+            'id': S.COL_ID, 'parcel_id': S.COL_PARCEL, 'version': S.COL_MAP_REVISION,
             'name': S.LABEL_NAME, 'road_type_id': S.TABLE_ROAD_TYPE, 'region_id': S.COL_REGION,
             'published': S.MAP_PUBLISHED,
         }),
@@ -203,7 +194,7 @@ def audit_configs() -> list:
         (IpsoUpload, S.TABLE_IPSO_UPLOAD, {
             'session_id': S.IPSO_COL_SESSION,
             'mode': S.IPSO_COL_MODE,
-            'operator_name': S.IPSO_COL_OPERATOR,
+            'operator': S.IPSO_COL_OPERATOR,
             'record_count': S.IPSO_COL_RECORDS,
             'record_date': S.COL_DATE,
             'state': S.IPSO_COL_STATE,
@@ -213,64 +204,6 @@ def audit_configs() -> list:
             'imported_by_id': S.IPSO_COL_IMPORTED_BY,
         }),
     ]
-
-
-def append_events(model, manager, table_label, field_labels, events):
-    """Append events with full timestamps and stable cross-model identities."""
-    prev_map: dict[int, object] = {}
-    value_cache: dict[tuple[object, object], object | None] = {}
-    source_pk = model._meta.pk.attname
-
-    for entry in manager.select_related('history_user').order_by('history_date', 'history_id'):
-        # The original row's key may be singleton_id; entry.pk instead
-        # identifies the individual history event.
-        pk = getattr(entry, source_pk)
-        # Migration snapshots establish the before value for existing rows;
-        # they are not user writes and must not appear as new audit events.
-        if entry.history_change_reason in (_AUDIT_BASELINE_REASON, ECLASS_DEFAULT_BASELINE):
-            prev_map[pk] = entry
-            continue
-        ht = entry.history_type
-        user = ''
-        if entry.history_user:
-            u = entry.history_user
-            user = f'{u.first_name} {u.last_name}'.strip() or u.username
-
-        ts = entry.history_date.astimezone(dt_timezone.utc).isoformat(timespec='microseconds')
-        label = timezone.localtime(entry.history_date).strftime('%Y-%m-%d %H:%M:%S')
-        action = _ACTION_MAP.get(ht, ht)
-
-        changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
-        if changes:
-            context = _format_fields(model, entry, field_labels, value_cache)
-            label = S.AUDIT_SAMPLE_MEASUREMENTS if getattr(entry, 'sample_changes', None) else S.AUDIT_MARK_METADATA
-            row = tuple(_append_audit_note(context, _format_audit_tree_changes(changes, side, label))
-                        for side in ('before', 'after'))
-        elif ht == '+':
-            row = ('', _format_fields(model, entry, field_labels, value_cache))
-        elif ht == '~' and pk in prev_map:
-            row = _format_update(
-                model, prev_map[pk], entry, field_labels, value_cache,
-            )
-        elif ht == '-':
-            before = _format_fields(model, entry, field_labels, value_cache)
-            if model._meta.label_lower == 'prelievi.harvest':
-                summary = _format_audit_harvest_species(entry)
-                if summary:
-                    before = _append_audit_note(before, summary)
-            row = (before, '')
-        else:
-            row = ('', _format_fields(model, entry, field_labels, value_cache))
-
-        if row is None:
-            prev_map[pk] = entry
-            continue
-        before, after = row
-
-        identity = f'{model._meta.label_lower}:{entry.history_id}'
-        events.append((entry.history_date, model._meta.label_lower, entry.history_id,
-                       [identity, ts, user, table_label, action, before, after, label]))
-        prev_map[pk] = entry
 
 
 def _format_audit_tree_changes(changes, side, label) -> str:
@@ -309,100 +242,158 @@ def _format_audit_harvest_species(entry) -> str:
     return f"{S.AUDIT_HARVEST_SPECIES_MASSES}: {', '.join(parts)}" if parts else ''
 
 
-def _format_fields(model, entry, field_labels: dict, value_cache: dict) -> str:
-    """Format all tracked fields as 'label: value; ...'."""
-    parts = []
-    for field, label in field_labels.items():
-        val = getattr(entry, field, None)
-        if val is not None and val != '':
-            if model._meta.label_lower == 'ipso.ipsoupload' and field == 'target_type':
-                rendered = _format_audit_upload_target(entry, value_cache)
-            else:
-                rendered = _format_audit_value(model, field, val, value_cache)
-            parts.append(f'{label}: {rendered}')
-    return '; '.join(parts)
+def _legacy_labels(model, entries):
+    """Resolve references on pre-snapshot history in sets, including nested names."""
+    from apps.base.models import User
+
+    missing = defaultdict(set)
+    fields = reference_fields(model)
+    for entry in entries:
+        if entry.audit_context is not None:
+            continue
+        if entry.history_user_id:
+            missing[User].add(entry.history_user_id)
+        for name, field in fields.items():
+            if (pk := getattr(entry, name)) is not None:
+                missing[field.related_model].add(pk)
+        if model._meta.label_lower == 'ipso.ipsoupload' and entry.target_id:
+            if target := target_model(entry.target_type):
+                missing[target].add(entry.target_id)
+    return {(target, pk): S.AUDIT_CURRENT_LABEL.format(reference_label(obj))
+            for target, ids in missing.items()
+            for pk, obj in reference_objects(target).in_bulk(ids).items()}
 
 
-def _format_update(
-        model, prev, current, field_labels: dict, value_cache: dict,
-) -> tuple[str, str] | None:
-    """Format updates as full before/after records, or skip noise-only writes."""
-    before = _format_fields(model, prev, field_labels, value_cache)
-    after = _format_fields(model, current, field_labels, value_cache)
-    password_changed = _user_password_changed(model, prev, current)
-
-    if before != after:
-        if password_changed:
-            after = _append_audit_note(after, S.PASSWORD_CHANGED)
-        return before, after
-    if password_changed:
-        return '', S.PASSWORD_CHANGED
-    return None
-
-
-def _user_password_changed(model, prev, current) -> bool:
-    if model._meta.label_lower != 'base.user':
-        return False
-    return getattr(prev, 'password', None) != getattr(current, 'password', None)
-
-
-def _append_audit_note(text: str, note: str) -> str:
-    if not text:
-        return note
-    return f'{text}; {note}'
-
-
-def _model_field(model, field_name: str):
-    """Return the model field represented by an audit field name."""
-    try:
-        return model._meta.get_field(field_name)
-    except FieldDoesNotExist:
-        if field_name.endswith('_id'):
-            try:
-                return model._meta.get_field(field_name[:-3])
-            except FieldDoesNotExist:
-                return None
-        return None
-
-
-def _format_audit_value(model, field_name: str, value, value_cache: dict) -> str:
-    """Render audit values as operator-readable labels where possible."""
-    if value is None or value == '':
-        return ''
-
-    field = _model_field(model, field_name)
-    if isinstance(field, models.ForeignKey):
-        return _format_audit_fk(field.remote_field.model, value, value_cache)
-    if field is not None and field.choices:
-        choices = dict(field.flatchoices)
-        return str(choices.get(value, value))
-    if isinstance(field, models.BooleanField):
-        return 'sì' if value else 'no'
-    return str(value)
-
-
-def _format_audit_upload_target(entry, value_cache):
-    from apps.base.models import HarvestPlanItem, Survey
-    from apps.ipso.models import IpsoUploadTargetType
-
-    label = dict(IpsoUploadTargetType.choices).get(entry.target_type, entry.target_type)
-    target_model = {
-        IpsoUploadTargetType.HARVEST_PLAN_ITEM: HarvestPlanItem,
-        IpsoUploadTargetType.SURVEY: Survey,
-    }.get(entry.target_type)
-    if target_model is not None and entry.target_id is not None:
-        return f'{label} — {_format_audit_fk(target_model, entry.target_id, value_cache)}'
+def _reference(entry, name, target, legacy):
+    pk = getattr(entry, name)
+    if entry.audit_context is not None:
+        label = entry.audit_context.get('refs', {}).get(name)
+    else:
+        label = legacy.get((target, pk))
+    if not label:
+        return f'#{pk}'
+    if target._meta.label_lower == 'base.harvestplanitem':
+        # Two interventions can share a plan, year and parcel.
+        return f'{label} (#{pk})'
     return label
 
 
-def _format_audit_fk(related_model, pk, value_cache: dict) -> str:
-    cache_key = (related_model, pk)
-    if cache_key not in value_cache:
-        value_cache[cache_key] = related_model.objects.filter(pk=pk).first()
-    obj = value_cache[cache_key]
-    if obj is None:
-        return f'#{pk}'
-    if hasattr(obj, 'username'):
-        full_name = f'{obj.first_name} {obj.last_name}'.strip()
-        return full_name or obj.username
-    return str(obj)
+def _actor(entry, legacy):
+    from apps.base.models import User
+
+    if entry.audit_context is not None:
+        return entry.audit_context.get('actor', {}).get('label', '')
+    return legacy.get((User, entry.history_user_id), '')
+
+
+def append_events(model, table_label, field_labels, events):
+    """Render events in time order so each update has the correct predecessor."""
+    history = model.history.order_by('history_date', 'history_id')
+    if model._meta.label_lower == 'base.mapfeature':
+        history = history.defer('geometry', 'members')
+    entries = list(history)
+    previous = {}
+    legacy = _legacy_labels(model, entries)
+    for entry in entries:
+        # The source key can be singleton_id or region_id. entry.pk is the event.
+        pk = getattr(entry, model._meta.pk.attname)
+        prev = previous.get(pk)
+        previous[pk] = entry
+        if entry.history_change_reason in (_AUDIT_BASELINE_REASON, ECLASS_DEFAULT_BASELINE):
+            continue
+        changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
+        if changes:
+            rendered = _format_fields(model, entry, field_labels, legacy)
+            kind = S.AUDIT_SAMPLE_MEASUREMENTS if getattr(entry, 'sample_changes', None) else S.AUDIT_MARK_METADATA
+            table, action = table_label, S.AUDIT_UPDATE
+            before, after = (_append_audit_note(rendered, _format_audit_tree_changes(changes, side, kind))
+                             for side in ('before', 'after'))
+        else:
+            row = _event_values(model, entry, prev, field_labels, legacy)
+            if row is None:
+                continue
+            table = table_label
+            action, before, after = row
+        ts = entry.history_date.astimezone(dt_timezone.utc).isoformat(timespec='microseconds')
+        label = _local_datetime(entry.history_date)
+        identity = f'{model._meta.label_lower}:{entry.history_id}'
+        events.append((entry.history_date, model._meta.label_lower, entry.history_id,
+                       [identity, ts, _actor(entry, legacy), table, action, before, after, label]))
+
+
+def _event_values(model, entry, prev, fields, legacy):
+    ht = entry.history_type
+    if ht == '~' and prev is not None:
+        return _format_update(model, prev, entry, fields, legacy)
+    text = _format_fields(model, entry, fields, legacy)
+    if ht == '-':
+        if model._meta.label_lower == 'prelievi.harvest':
+            text = _append_audit_note(text, _format_audit_harvest_species(entry))
+        return S.AUDIT_DELETE, text, ''
+    return _ACTION_MAP[ht], '', text
+
+
+def _format_update(model, prev, current, fields, legacy):
+    # Decide visibility using the stored values. Display labels can be
+    # duplicated, change over time or round to the same displayed number.
+    keys = list(fields)
+    if model._meta.label_lower == 'ipso.ipsoupload':
+        keys.append('target_id')
+    changed = any(getattr(prev, key) != getattr(current, key) for key in keys)
+    user = model._meta.label_lower == 'base.user'
+    password = user and prev.password != current.password
+    if not (changed or password):
+        return None
+    before = _format_fields(model, prev, fields, legacy)
+    after = _format_fields(model, current, fields, legacy) if changed else ''
+    if password:
+        after = _append_audit_note(after, S.PASSWORD_CHANGED)
+    return S.AUDIT_UPDATE, before, after
+
+
+def _append_audit_note(text, note):
+    return '; '.join(filter(None, (text, note)))
+
+
+def _format_fields(model, entry, fields, legacy):
+    parts = []
+    refs = reference_fields(model)
+    for key, label in fields.items():
+        value = getattr(entry, key)
+        if value is None or value == '':
+            continue
+        if key in refs:
+            rendered = _reference(entry, key, refs[key].related_model, legacy)
+        elif key == 'username':
+            rendered = public_username(value, entry.id)
+        else:
+            rendered = _format_value(model._meta.get_field(key), value)
+            if key == 'target_type' and entry.target_id is not None:
+                if target := target_model(entry.target_type):
+                    rendered += ' — ' + _reference(entry, 'target_id', target, legacy)
+        parts.append(f'{label}: {rendered}')
+    return '; '.join(parts)
+
+
+def _local_datetime(value):
+    return timezone.localtime(value).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _format_value(field, value):
+    if field.name == 'role':
+        from apps.base.models import Role
+        return {Role.ADMIN: S.LABEL_ROLE_ADMIN, Role.WRITER: S.LABEL_ROLE_WRITER,
+                Role.READER: S.LABEL_ROLE_READER}.get(value, value)
+    if field.name == FIELD_DIAMETER_CLASS_MODE:
+        return {DIAMETER_CLASS_CENTERED: S.AUDIT_DIAMETER_CENTERED,
+                DIAMETER_CLASS_SHIFTED_UP: S.AUDIT_DIAMETER_UP,
+                DIAMETER_CLASS_SHIFTED_DOWN: S.AUDIT_DIAMETER_DOWN}.get(value, value)
+    if field.choices:
+        return str(dict(field.flatchoices).get(value, value))
+    if isinstance(value, datetime):
+        return _local_datetime(value)
+    if isinstance(value, bool):
+        return S.AUDIT_YES if value else S.AUDIT_NO
+    if isinstance(value, (Decimal, float)):
+        return formats.number_format(value, use_l10n=True)
+    return str(value)

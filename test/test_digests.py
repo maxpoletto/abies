@@ -1005,7 +1005,8 @@ class TestGenerateAudit:
             assert record.count(f'{S.IPSO_COL_TARGET}:') == 1
             assert f'{S.IPSO_COL_TARGET}: {target.pk};' not in record
 
-    def test_ipso_upload_audit_handles_a_deleted_destination(self, db, settings, tmp_path):
+    @pytest.mark.parametrize('legacy', [False, True])
+    def test_ipso_upload_audit_handles_a_deleted_destination(self, db, settings, tmp_path, legacy):
         settings.DIGEST_DIR = tmp_path
         survey = Survey.objects.create(name='Removed survey')
         survey_id = survey.pk
@@ -1014,12 +1015,15 @@ class TestGenerateAudit:
             schema_version=1, checksum='a' * 64, inbox_path='/tmp/audit-destination',
             target_type=IpsoUploadTargetType.SURVEY, target_id=survey_id,
         )
+        if legacy:
+            IpsoUpload.history.update(audit_context=None)
         survey.delete()
 
         generate_audit()
         with gzip.open(tmp_path / 'audit.json.gz', 'rt') as source:
             row = next(row for row in json.load(source)[ROWS] if row[3] == S.TABLE_IPSO_UPLOAD)
-        assert f'{S.IPSO_COL_TARGET}: {S.TABLE_SURVEY} — #{survey_id}' in row[6]
+        expected = f'#{survey_id}' if legacy else 'Removed survey'
+        assert f'{S.IPSO_COL_TARGET}: {S.TABLE_SURVEY} — {expected}' in row[6]
 
     def test_audit_diff_values_use_human_readable_labels(
         self, db, parcels, settings, tmp_path,

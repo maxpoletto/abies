@@ -1,16 +1,24 @@
 """Stored identity, display labels and audit freshness across workflows."""
+from datetime import datetime
 from io import StringIO
 
+import pytest
 from django.core.management import call_command
 from django.db import transaction
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.base.models import Crew, SiteSettings
+from apps.base.models import Crew, HarvestPlanItem, HarvestPlanItemState, SiteSettings, Survey
+from apps.ipso.models import IpsoUpload
 from config import strings as S
 from test.audit import changes, read_log, submit
-from test.test_ipso_views import _upload_payload, clear_ipso_upload_rate_limit
-from test.test_piano_di_taglio_views import writer_client
+from test.test_audit_ordering import audit
+from test.test_ipso_views import _post_upload, _upload_payload, clear_ipso_upload_rate_limit
+from test.test_mark_bulk_edit import marks, payload
+from test.test_piano_di_taglio_views import admin_client, writer_client
+from test.test_prelievi_views import TestSaveView as HarvestForm, harvest_fixtures, harvest_plan, open_item
+from test.test_sample_bulk_edit import body as batch_body, measurements
 
 
 def test_defaults_do_not_create_settings_events(writer_client, settings):
@@ -24,6 +32,60 @@ def test_defaults_do_not_create_settings_events(writer_client, settings):
     assert event[S.COL_TABLE] == S.TABLE_SITE_SETTINGS
 
 
+@pytest.mark.parametrize('mark', [True, False])
+def test_batch_display_time(writer_client, marks, measurements, settings, mark):
+    before = read_log(writer_client)
+    if mark:
+        submit(writer_client, '/api/piano-di-taglio/mark/bulk-edit/', **payload(marks, {'operator': 'Piero'}))
+    else:
+        submit(writer_client, '/api/campionamenti/tree/bulk-edit/',
+               **batch_body(measurements, recalculate_volumes=True))
+    [event] = changes(writer_client, before, settings)
+    instant = datetime.fromisoformat(event[S.COL_TIMESTAMP])
+    assert event['timestamp_label'] == timezone.localtime(instant).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def test_same_name_reference_change_survives_rename(writer_client, harvest_fixtures, settings):
+    endpoint = '/api/prelievi/save/'
+    body = HarvestForm()._base_payload(harvest_fixtures)
+    pk = submit(writer_client, endpoint, **body)['row_id']
+    original = harvest_fixtures['open_item']
+    target = HarvestPlanItem.objects.create(
+        harvest_plan=original.harvest_plan, parcel=original.parcel,
+        year_planned=original.year_planned, state=HarvestPlanItemState.HARVESTING,
+    )
+    assert target.pk != original.pk and str(original) == str(target)
+    before = read_log(writer_client)
+    submit(writer_client, endpoint, **{**body, 'row_id': pk, 'version': 1, 'harvest_plan_item_id': target.pk})
+    [event] = changes(writer_client, before, settings, table=S.TABLE_HARVEST)
+    assert f'#{original.pk}' in event[S.COL_OLD_VALUE]
+    assert f'#{target.pk}' in event[S.COL_NEW_VALUE]
+    assert event[S.COL_OLD_VALUE] != event[S.COL_NEW_VALUE]
+    target.year_planned += 1
+    target.save()
+    assert event in audit(settings)
+
+
+def test_frozen_actor_and_reference_outlive_renames_and_deletes(writer_user, settings):
+    writer_user.first_name = 'Original'
+    writer_user.save()
+    survey = Survey.objects.create(name='Initial survey')
+    upload = IpsoUpload(
+        mode='samples', target_type='survey', target_id=survey.pk, session_id='original',
+        checksum='a' * 64, schema_version=1, inbox_path='/tmp/original',
+    )
+    upload._history_user = writer_user
+    upload.save()
+    [event] = [row for row in audit(settings) if row[S.COL_TABLE] == S.TABLE_IPSO_UPLOAD]
+    assert event[S.COL_USER] == 'Original'
+    assert survey.name in event[S.COL_NEW_VALUE]
+    writer_user.first_name = 'Changed'
+    writer_user.save()
+    survey.delete()
+    writer_user.delete()
+    assert event in audit(settings)
+
+
 def test_rolled_back_history_does_not_invalidate_a_clean_file(writer_client):
     etag, _ = read_log(writer_client)
     with transaction.atomic():
@@ -33,6 +95,32 @@ def test_rolled_back_history_does_not_invalidate_a_clean_file(writer_client):
     Crew.objects.create(name='Committed')
     _, events = read_log(writer_client, etag=etag)
     assert 'Committed' in str(events) and 'Not committed' not in str(events)
+
+
+def test_ipso_lifecycle_updates_warm_log(
+        writer_client, admin_client, parcels, species, settings, tmp_path, clear_ipso_upload_rate_limit):
+    settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
+    settings.IPSO_SECRET = 'test-token'
+    before = read_log(admin_client)
+    session = _upload_payload(
+        parcels, species, mode='free_survey', record_overrides={'number': 1, 'preserved': False},
+    )
+    response = _post_upload(Client(), session)
+    assert response.status_code == 200
+    upload = IpsoUpload.objects.get()
+    [event] = changes(admin_client, before, settings)
+    assert event[S.COL_ACTION] == S.AUDIT_INSERT and not event[S.COL_USER]
+    assert upload.operator in event[S.COL_NEW_VALUE]
+    for who, action, fields in [
+        (admin_client, 'mode', {'mode': 'martellate'}),
+        (writer_client, 'reject', {'reason': 'Duplicato'}),
+        (admin_client, 'delete', {}),
+    ]:
+        before = read_log(admin_client)
+        submit(who, f'/api/ipso/uploads/{upload.pk}/{action}/', **fields)
+        [event] = changes(admin_client, before, settings)
+        assert event[S.COL_USER] == ('testwriter' if action == 'reject' else 'testadmin')
+        assert event[S.COL_ACTION] == (S.AUDIT_DELETE if action == 'delete' else S.AUDIT_UPDATE)
 
 
 def test_only_completed_pages_change_the_log(

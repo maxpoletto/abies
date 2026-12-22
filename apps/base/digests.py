@@ -515,11 +515,7 @@ def generate_audit() -> None:
 
     events = []
     for model, table_label, field_labels in configs:
-        history = model.history
-        if model._meta.label_lower == 'base.mapfeature':
-            # The audit table shows the revision; only map history readers need coordinates.
-            history = history.defer('geometry', 'members')
-        append_events(model, history, table_label, field_labels, events)
+        append_events(model, table_label, field_labels, events)
 
     events.sort(key=lambda event: event[:3], reverse=True)
     rows = [event[3] for event in events]

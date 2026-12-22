@@ -15,8 +15,10 @@ history. User, SiteSettings and IpsoUpload have the separate contracts
 described in their table definitions below.
 
 Mutable domain tables are tracked by django-simple-history and surface in
-the Controllo audit log; `docs/page-controllo.md` lists which tables are
-audited and the contract that keeps that coverage complete.
+the [Controllo audit log](page-controllo.md). Historical rows have a nullable
+`audit_context` JSON field for the actor ID and label, readable reference
+names and operation-specific metadata. Foreign key IDs remain on the
+historical row. Earlier rows can lack event-time names.
 
 ## Species equation identity
 
