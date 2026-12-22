@@ -37,7 +37,7 @@ from apps.prelievi.models import Harvest, HarvestSpecies, HarvestTractor
 from config import strings as S
 from config.constants import (
     COLUMNS, DATA_ID, DIAMETER_CLASS_SHIFTED_UP,
-    FIELD_ACC_M, FIELD_CHECK_ONLY, FIELD_COPPICE_FILE, FIELD_DIAMETER_CLASS_MODE,
+    FIELD_ACC_M, FIELD_CHECK_ONLY, FIELD_COPPICE_FILE,
     FIELD_CREW_ID,
     FIELD_D_CM, FIELD_DAMAGED, FIELD_DATE, FIELD_DESCRIPTION,
     FIELD_FILE, FIELD_HIGHFOREST_FILE, FIELD_H_M, FIELD_H_MEASURED,
@@ -2031,7 +2031,7 @@ class TestMarkDendrometryExport:
     ):
         settings_obj = SiteSettings.load()
         settings_obj.diameter_class_mode = DIAMETER_CLASS_SHIFTED_UP
-        settings_obj.save(update_fields=[FIELD_DIAMETER_CLASS_MODE])
+        settings_obj.save()
         self._marks(planned_item, species)
         response = writer_client.get(
             f'/api/piano-di-taglio/mark/dendrometry/export/{planned_item.id}/',

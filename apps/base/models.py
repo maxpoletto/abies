@@ -190,9 +190,10 @@ class SiteSettings(models.Model):
         verbose_name_plural = S.SITE_SETTINGS
 
     @classmethod
-    def load(cls):
-        obj, _created = cls.objects.get_or_create(singleton_id=1)
-        return obj
+    def load(cls, *, for_update=False):
+        # A read of the defaults must not generate a settings change.
+        query = cls.objects.select_for_update() if for_update else cls.objects
+        return query.filter(singleton_id=1).first() or cls()
 
 
 class SatelliteCredentials(TimestampedModel):

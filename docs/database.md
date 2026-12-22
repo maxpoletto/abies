@@ -105,7 +105,7 @@ tree heights, volumes and masses remain unchanged by reference edits.
     across Bosco, Martellate, Rilevamenti, and their dendrometry CSV matrices.
   - The singleton is history-tracked. Both setting fields appear in Controllo;
     writes through Impostazioni attach the authenticated writer/admin as the
-    history user.
+    history user. Reading default values leaves an absent singleton unsaved.
 
 OAuth provider credentials are supplied exclusively through environment
 variables; see [security](security.md#ms-365-oauth-configuration). Allauth's

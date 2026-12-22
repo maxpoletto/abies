@@ -669,6 +669,8 @@ class TestUser:
 class TestSiteSettings:
     def test_load_returns_singleton(self, db):
         first = SiteSettings.load()
+        assert not SiteSettings.objects.exists()
+        first.save()
         second = SiteSettings.load()
 
         assert first.pk == 1

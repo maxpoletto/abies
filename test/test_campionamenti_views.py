@@ -25,7 +25,7 @@ from config.constants import (
     COLUMNS, COL_COPPICE, COL_SURVEY_ID, DATA_ID, DELETES, DIAMETER_CLASS_SHIFTED_DOWN,
     DIGEST_PARCELS, DIGEST_PARCEL_DENDROMETRY, DIGEST_PARCEL_DENDROMETRY_POINTS,
     DIGEST_PRESERVED_TREES,
-    FIELD_ALTITUDE_M, FIELD_DATE, FIELD_DIAMETER_CLASS_MODE,
+    FIELD_ALTITUDE_M, FIELD_DATE,
     FIELD_DEFAULT_DATE, FIELD_DESCRIPTION, FIELD_D_CM, FIELD_ERRORS, FIELD_FILE,
     FIELD_HIGHFOREST, FIELD_H_M, FIELD_H_MEASURED,
     FIELD_LAT, FIELD_LON, FIELD_MASS_Q, FIELD_NAME, FIELD_NONCE, FIELD_NOTE,
@@ -357,7 +357,7 @@ class TestSurveyDendrometryExport:
     ):
         settings_obj = SiteSettings.load()
         settings_obj.diameter_class_mode = DIAMETER_CLASS_SHIFTED_DOWN
-        settings_obj.save(update_fields=[FIELD_DIAMETER_CLASS_MODE])
+        settings_obj.save()
         selected = TreeSample.objects.get(sample__survey=sample_setup['survey'])
         selected.d_cm = 16
         selected.save(update_fields=[FIELD_D_CM])

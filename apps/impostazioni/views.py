@@ -640,10 +640,10 @@ def diameter_classes_save(request):
     changed = False
     begin_nonce_write(request)
     with transaction.atomic():
-        settings_obj = _locked_site_settings()
+        settings_obj = SiteSettings.load(for_update=True)
         if settings_obj.diameter_class_mode != mode:
             settings_obj.diameter_class_mode = mode
-            settings_obj.save(update_fields=[FIELD_DIAMETER_CLASS_MODE])
+            settings_obj.save()
             mark_stale(DIGEST_PARCEL_DENDROMETRY, 'audit')
             mark_stale_prefixes(
                 DIGEST_PREFIX_MARK_TREES, DIGEST_PREFIX_SAMPLED_TREES,
@@ -700,10 +700,10 @@ def landing_page_save(request):
             changed = True
 
         if wants_default_update:
-            settings_obj = _locked_site_settings()
+            settings_obj = SiteSettings.load(for_update=True)
             if settings_obj.default_landing_page != default_landing_page:
                 settings_obj.default_landing_page = default_landing_page
-                settings_obj.save(update_fields=[FIELD_DEFAULT_LANDING_PAGE])
+                settings_obj.save()
                 changed = True
 
         if changed:
@@ -715,13 +715,6 @@ def landing_page_save(request):
             'effective_landing_page': user_landing_page(user),
         },
     )
-
-
-def _locked_site_settings():
-    obj = SiteSettings.objects.select_for_update().filter(singleton_id=1).first()
-    if obj is None:
-        obj = SiteSettings.objects.create(singleton_id=1)
-    return obj
 
 
 # ---------------------------------------------------------------------------
