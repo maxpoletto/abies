@@ -98,7 +98,7 @@ def test_unchanged_profiles_revalidate_without_transferring_a_body(client, reade
     assert changed['ETag'] != first['ETag']
 
 
-def test_fine_profile_has_signed_250m_gradients_and_preserves_direction(client, reader_user, road):
+def test_fine_profile_starts_at_the_lower_end_in_either_direction(client, reader_user, road):
     publish(road, [(10, ramp(10)), (1, ramp())])
     client.force_login(reader_user)
     data = client.get(url(road)).json()
@@ -117,9 +117,29 @@ def test_fine_profile_has_signed_250m_gradients_and_preserves_direction(client, 
     road.save()
     publish(road, [])  # Publish the changed geography, retaining its accepted DTMs.
     reversed_profile = client.get(url(road)).json()['profile']
-    assert reversed_profile['points'][0][1] == profile['points'][-1][1]
-    assert all(segment['gradient_pct'] == pytest.approx(-10, abs=.5)
+    assert reversed_profile['points'][0] == profile['points'][0]
+    assert reversed_profile['points'][-1] == profile['points'][-1]
+    assert all(segment['gradient_pct'] == pytest.approx(10, abs=.5)
                for segment in reversed_profile['segments'])
+    assert MapFeature.objects.get(pk=road.pk).geometry == road.geometry
+
+
+@pytest.mark.parametrize('heights, points, grades', [
+    ([130, 80, 100, 70], [[0, 70], [100, 100], [350, 80], [600, 130]], [30, -8, 20]),
+    ([130, 80, 100, np.nan], [[0, None], [100, 100], [350, 80], [600, 130]], [None, -8, 20]),
+    ([70, 80, 100, 70], [[0, 70], [250, 80], [500, 100], [600, 70]], [4, 8, -30]),
+])
+def test_profile_keeps_distances_gaps_and_signed_grades(road, monkeypatch, heights, points, grades):
+    from apps.bosco import road_details
+
+    publish(road, [(1, ramp())])
+    monkeypatch.setattr(road_details.rasters, 'sample_elevations', lambda *_: np.array(heights, dtype=float))
+    edges = np.array([0., 250., 500., 600.])
+    _, profile = road_details.elevation_details(road, edges, [], edges)
+    assert profile['points'] == points
+    distances = [d for d, _ in points]
+    assert [(s['start_m'], s['end_m']) for s in profile['segments']] == list(zip(distances, distances[1:]))
+    assert [s['gradient_pct'] for s in profile['segments']] == grades
 
 
 def test_fine_nodata_is_a_gap_not_a_coarse_fallback(client, reader_user, road):
@@ -179,7 +199,7 @@ def test_replacing_lidar_recomputes_profile_and_extrema(client, reader_user, roa
     assert after['altitude']['min_m'] == pytest.approx(77.9, abs=.4)
     assert after['altitude']['max_m'] == pytest.approx(197.9, abs=.4)
     assert after['profile']['points'] != before['profile']['points']
-    assert all(segment['gradient_pct'] == pytest.approx(-20, abs=.5)
+    assert all(segment['gradient_pct'] == pytest.approx(20, abs=.5)
                for segment in after['profile']['segments'])
     assert MapFeature.objects.get(pk=road.pk).version == road.version
     assert client.get(url(road), HTTP_IF_NONE_MATCH=updated['ETag']).status_code == 304

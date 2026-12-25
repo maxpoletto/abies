@@ -71,12 +71,19 @@ def elevation_details(road, distances, positions, edges):
             continue
         values = rasters.sample_elevations(items, captured['bounds'], positions)
         valid = np.isfinite(values)
-        if not valid.any():
+        covered = values[valid]
+        if not covered.size:
             continue
-        altitude = {'min_m': round(float(values[valid].min()), 2), 'max_m': round(float(values[valid].max()), 2),
+        altitude = {'min_m': round(float(covered.min()), 2), 'max_m': round(float(covered.max()), 2),
                     'resolution_m': resolution, 'complete': bool(valid.all())}
         if resolution != 1:
             return altitude, None
+        if covered[0] > covered[-1]:
+            # Measure from the lower end, keeping gaps and section breaks in place on the road.
+            length = distances[-1]
+            distances = length - distances[::-1]
+            edges = length - edges[::-1]
+            values, valid = values[::-1], valid[::-1]
         segments = []
         for start, end in zip(edges, edges[1:]):
             first, last = np.searchsorted(distances, [start, end])

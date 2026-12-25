@@ -91,11 +91,16 @@ Missing 1 m elevations remain gaps; they are not filled with 10 m values.
 Partial coverage is identified explicitly, and extrema refer to the covered
 parts. Roads without usable terrain still show their basic metadata.
 
-The profile follows the road's stored vertex order. Its horizontal axis is
-distance along the road in meters and its vertical axis is ground elevation
-in meters in the DTM's vertical reference. Samples are normally 5 m apart.
-Section boundaries at 250 m also receive samples, including the final endpoint.
-The last section may be shorter. Average gradient is the signed elevation
+The profile starts at the lower end of the road. With partial coverage, Bosco
+compares the first and last available elevations and keeps gaps at either end.
+Equal elevations preserve the stored direction. The horizontal axis shows
+distance along the road in meters. The vertical axis shows ground elevation
+in meters in the DTM's vertical reference.
+
+Samples are normally 5 m apart. Bosco also samples each 250 m section
+boundary and the final endpoint. A shorter section can appear at either end
+because the section boundaries stay at the same locations when the profile
+is reversed. Average gradient is the signed elevation
 difference between a section's ends divided by its horizontal length, in
 percent. A section containing missing samples has no gradient estimate.
 
