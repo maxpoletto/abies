@@ -99,10 +99,10 @@ The last section may be shorter. Average gradient is the signed elevation
 difference between a section's ends divided by its horizontal length, in
 percent. A section containing missing samples has no gradient estimate.
 
-**Asse verticale da zero**, immediately below the profile heading, starts
-checked. Clearing it fits the vertical axis to the available elevations;
-checking it includes zero again. Negative elevations remain visible in both
-modes. Roads at least 1 km long use a distance axis ending at the next whole
+The vertical axis fits the available elevations each time the modal opens.
+Checking **Asse verticale da zero** below the profile heading extends the axis
+to include zero. Negative elevations remain visible in both modes.
+Roads at least 1 km long use a distance axis ending at the next whole
 kilometer, with every kilometer labeled. Shorter roads use 100 m intervals.
 The plotted line still ends at the road's actual length. The DTM source note
 appears in the paragraph below the profile; without a profile, it stays below

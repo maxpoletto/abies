@@ -276,9 +276,9 @@ do not calculate these CSS measurements.
 
 All graphs and charts are implemented in Chart.js.
 
-Charts have y-axes that begin at 0. Road elevation profiles also offer an
-**Asse verticale da zero** checkbox to fit the vertical range to the terrain
-when unchecked.
+Charts normally have y-axes that begin at 0. Road elevation profiles fit
+the vertical range to the terrain by default. The **Asse verticale da zero**
+checkbox extends the range to include zero.
 
 Dendrometric summaries share `base/js/dendrometry.js` and
 `base/css/dendrometry.css` between Abies and Ipso. `common.css` imports the
