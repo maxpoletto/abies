@@ -215,6 +215,26 @@ login/OAuth, Ipso capture/upload, image handling, geospatial calculations and
 backup/restore before deploying. Keep the existing single Gunicorn worker unless
 its independent concurrency/rate-limit requirements are addressed.
 
+### Pillow 13.0.0 and CVE-2026-137940
+
+[Pillow's advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+describes a process crash during integer division or modulo in `PIL.ImageMath`.
+Neither Abies image path uses these operations. Observation uploads reject
+TIFF photos. Rasterio reads terrain GeoTIFFs and Pillow encodes the resulting
+hillshade tiles and previews as PNGs. Reassess before using `ImageMath` on
+untrusted pixels.
+
+`make audit-dependencies` exempts this CVE only while both locks pin Pillow
+13.0.0 and the UTC date is before **2027-01-03**. All other findings still
+fail the audit.
+
+Review on **2027-01-02**, the date of the
+[scheduled Pillow 13.1.0 release](https://github.com/python-pillow/Pillow/issues/10276),
+or sooner if a patched wheel appears. Refresh both locks with
+`make lock-dependencies UV_COMPILE_UPGRADE='--upgrade-package pillow'`.
+Verify the version against the advisory, remove the exception from the
+Makefile and rerun the audit and tests.
+
 ## GitHub setup
 
 1. Include both files under `.github/` on the repository's **default branch**.

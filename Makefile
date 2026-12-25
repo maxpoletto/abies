@@ -365,8 +365,16 @@ lock-dependencies:
 upgrade-dependencies:
 	$(MAKE) lock-dependencies PYTHON="$(PYTHON)" UV_COMPILE_UPGRADE=--upgrade
 
+# Pillow's ImageMath advisory and review date are in docs/dependencies.md.
 audit-dependencies:
-	$(PYTHON) -m pip_audit --strict --disable-pip --require-hashes -r requirements-dev.txt
+	@set --; pin='^pillow==13\.0\.0 '; \
+	if [ "$$(date -u +%Y%m%d)" -lt 20270103 ] && \
+	   grep -q "$$pin" requirements.txt && grep -q "$$pin" requirements-dev.txt; then \
+		cve=CVE-2026-137940; \
+		echo "Ignoring $$cve for Pillow 13.0.0 until 2027-01-03 UTC"; \
+		set -- --ignore-vuln "$$cve"; \
+	fi; \
+	$(PYTHON) -m pip_audit --strict --disable-pip --require-hashes -r requirements-dev.txt "$$@"
 
 clean:
 	rm -rf data/ staticfiles/
