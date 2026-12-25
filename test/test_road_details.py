@@ -154,6 +154,35 @@ def test_fine_nodata_is_a_gap_not_a_coarse_fallback(client, reader_user, road):
     assert not data['altitude']['complete']
 
 
+def test_profile_suppresses_isolated_spikes_at_section_boundaries(client, reader_user, road):
+    heights = np.full((40, 700), 900.)
+    # The 250 m and 500 m samples fall on opposite sides of the road bed.
+    heights[:, 259:262] = 908
+    heights[:, 509:512] = 894
+    item = source(heights, from_origin(650000, 4250040, 1, 1), 'EPSG:32633')
+    publish(road, [(1, item)])
+    client.force_login(reader_user)
+    result = client.get(url(road)).json()
+    assert result['altitude']['min_m'] == 894 and result['altitude']['max_m'] == 908
+    assert all(z == 900 for _, z in result['profile']['points'])
+    assert [s['gradient_pct'] for s in result['profile']['segments']] == [0, 0, 0]
+
+
+@pytest.mark.parametrize('distances, heights, expected', [
+    ([0, 5, 10, 15, 20, 25], [10, 10, 10, 14, 14, 14], [10, 10, 11, 13, 14, 14]),
+    ([0, 5, 10, 15, 16], [-3, -2, -1, 0, .2], [-3, -2, -1, 0, .2]),
+    ([0, 5, 10, 15, 20, 25, 30], [8, 18, 8, np.nan, -2, -9, -2], [8, 8, 8, np.nan, -2, -2, -2]),
+    ([0, 5, 10, 15], [3, 7, np.nan, 2], [3, 7, np.nan, 2]),
+    ([0, 2], [3, 7], [3, 7]),
+])
+def test_profile_smoothing_preserves_ramps_gaps_and_endpoints(distances, heights, expected):
+    from apps.bosco.road_details import smooth_profile
+
+    x, y = np.array(distances, dtype=float), np.array(heights, dtype=float)
+    np.testing.assert_allclose(smooth_profile(x, y), expected)
+    np.testing.assert_allclose(smooth_profile(x[-1] - x[::-1], y[::-1]), expected[::-1])
+
+
 def test_unpublished_sources_do_not_replace_published_profile(client, reader_user, road):
     storage.accept_dataset('Awaiting worker', [ramp()], {})
     client.force_login(reader_user)

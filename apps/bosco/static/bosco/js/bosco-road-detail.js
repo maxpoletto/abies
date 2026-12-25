@@ -26,7 +26,7 @@ export function profileDistanceScale(length) {
 export function profileChartData(profile, colors, unknown) {
   return {legend: false, datasets: [{
     data: profile.points.map(([x, y]) => ({x, y})),
-    pointRadius: 0, pointHoverRadius: 3, borderWidth: 3, spanGaps: false,
+    pointRadius: 0, pointHoverRadius: 3, borderWidth: 3, borderJoinStyle: 'round', spanGaps: false,
     segment: {borderColor: context => {
       const distance = (context.p0.parsed.x + context.p1.parsed.x) / 2;
       const band = gradientBand(profileSegment(profile, distance)?.gradient_pct);

@@ -100,9 +100,13 @@ in meters in the DTM's vertical reference.
 Samples are normally 5 m apart. Bosco also samples each 250 m section
 boundary and the final endpoint. A shorter section can appear at either end
 because the section boundaries stay at the same locations when the profile
-is reversed. Average gradient is the signed elevation
-difference between a section's ends divided by its horizontal length, in
-percent. A section containing missing samples has no gradient estimate.
+is reversed.
+
+Bosco smooths short bumps in the profile and uses the same elevations for
+tooltips and grades. The minimum and maximum above the chart are the original
+DTM sample extrema. Average gradient is the signed difference between the
+profile elevations at the ends of a section divided by its horizontal length,
+in percent. A section containing missing samples has no gradient estimate.
 
 The vertical axis fits the available elevations each time the modal opens.
 Checking **Asse verticale da zero** below the profile heading extends the axis

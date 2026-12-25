@@ -174,6 +174,13 @@ their source inputs, so an older mosaic cannot supply measurements for
 replaced LiDAR data. Profiles are not stored as road metadata or precomputed
 JSON files.
 
+On the 1 m DTM, the profile uses a three-sample median to reject isolated
+spikes, followed by a centered average with weights ¼, ½ and ¼. Each pass
+requires a valid sample 5 m on either side. This preserves endpoints and
+steady slopes, avoids smoothing across gaps and leaves irregular or coarser
+intervals alone. The profile and section grades use the filtered heights.
+The elevation range uses the original samples.
+
 Sampling reuses a prepared numerical mosaic when present. Otherwise it reads
 bounded samples directly from immutable accepted GeoTIFFs, using their
 declared CRS, NoData interpretation and source priority. No web request builds

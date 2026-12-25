@@ -29,6 +29,7 @@ assert.equal(profileSegment(profile, 500).gradient_pct, null);
 const data = profileChartData(profile, ['green', 'yellow', 'orange', 'red', 'darkred', 'purple'], 'gray');
 assert.deepEqual(data.datasets[0].data, profile.points.map(([x, y]) => ({x, y})));
 assert.equal(data.datasets[0].spanGaps, false);
+assert.equal(data.datasets[0].borderJoinStyle, 'round', 'Sharp turns must not grow spikes on narrow charts');
 assert.equal(data.datasets[0].segment.borderColor({p0: {parsed: {x: 0}}, p1: {parsed: {x: 125}}}), 'red');
 assert.equal(data.datasets[0].segment.borderColor({p0: {parsed: {x: 300}}, p1: {parsed: {x: 500}}}), 'gray');
 console.log('Road profiles: signed gradients, 3% bands and missing coverage passed');

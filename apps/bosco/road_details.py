@@ -46,6 +46,18 @@ def route_samples(geometry):
     return length, distances, positions, edges
 
 
+def smooth_profile(distances, values):
+    """Filter only complete, evenly spaced triples within each covered stretch."""
+    valid = np.isfinite(values)
+    steps = valid[:-1] & valid[1:] & np.isclose(np.diff(distances), SAMPLE_STEP_M)
+    mid = np.flatnonzero(steps[:-1] & steps[1:]) + 1
+    # A median rejects isolated spikes before a centered average softens smaller bumps.
+    result = values.astype(float)
+    result[mid] = np.median([values[mid - 1], values[mid], values[mid + 1]], axis=0)
+    result[mid] = (result[mid - 1] + 2 * result[mid] + result[mid + 1]) / 4
+    return result
+
+
 def elevation_details(road, distances, positions, edges):
     published = {}
     layers = list(TerrainLayer.objects.filter(region_id=road.region_id, active=True).select_related('region'))
@@ -84,6 +96,7 @@ def elevation_details(road, distances, positions, edges):
             distances = length - distances[::-1]
             edges = length - edges[::-1]
             values, valid = values[::-1], valid[::-1]
+        values = smooth_profile(distances, values)
         segments = []
         for start, end in zip(edges, edges[1:]):
             first, last = np.searchsorted(distances, [start, end])
